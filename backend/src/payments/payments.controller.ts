@@ -10,4 +10,9 @@ export class PaymentsController {
   process(@Body() input: ProcessPaymentDto) {
     return this.paymentsService.process(input);
   }
+
+  @Post('webhook')
+  webhook(@Body() event: Record<string, any>) {
+    return this.paymentsService.handleWebhook(event);
+  }
 }

@@ -36,3 +36,15 @@
   object-fit: contain;
   width: 40px;
 }
+
+.checkbox-label {
+  display: block !important;
+  font-size: 12px !important;
+  font-weight: 400 !important;
+  line-height: 1.5;
+}
+
+.checkbox-label input {
+  margin-right: 6px;
+  width: auto !important;
+}
