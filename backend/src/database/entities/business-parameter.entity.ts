@@ -6,7 +6,7 @@ export class BusinessParameter {
   @Index({ unique: true })
   @Column({ length: 100 }) key!: string;
   @Column({ name: 'integer_value', type: 'bigint' }) integerValue!: string;
-  @Column({ length: 200, nullable: true }) description!: string | null;
+  @Column({ type: 'varchar', length: 200, nullable: true }) description!: string | null;
   @Column({ name: 'is_active', default: true }) isActive!: boolean;
   @Column({ name: 'created_at', type: 'timestamptz', default: () => 'CURRENT_TIMESTAMP' }) createdAt!: Date;
   @Column({ name: 'updated_at', type: 'timestamptz', default: () => 'CURRENT_TIMESTAMP' }) updatedAt!: Date;
