@@ -1,0 +1,99 @@
+import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import { DataSource } from 'typeorm';
+import { BusinessParameter, BusinessParameterKey, Customer } from '../database/entities/index.js';
+import { Delivery } from '../database/entities/delivery.entity.js';
+import { InventoryReservation } from '../database/entities/inventory-reservation.entity.js';
+import { Product } from '../database/entities/product.entity.js';
+import { SaleItem } from '../database/entities/sale-item.entity.js';
+import { Sale } from '../database/entities/sale.entity.js';
+import { SaleStatus, ReservationStatus } from '../database/entities/enums.js';
+import { CreateSaleDto } from './dto/create-sale.dto.js';
+
+@Injectable()
+export class SalesService {
+  constructor(private readonly dataSource: DataSource) {}
+
+  async create(input: CreateSaleDto) {
+    return this.dataSource.transaction(async (manager) => {
+      const existing = await manager.findOne(Sale, { where: { idempotencyKey: input.idempotencyKey } });
+      if (existing) return existing;
+
+      const customer = await manager.findOne(Customer, { where: { id: input.customerId } });
+      if (!customer) throw new NotFoundException('Customer not found');
+
+      const product = await manager
+        .createQueryBuilder(Product, 'product')
+        .setLock('pessimistic_write')
+        .where('product.id = :id AND product.is_active = true', { id: input.productId })
+        .getOne();
+      if (!product) throw new NotFoundException('Product not found');
+      if (product.stockAvailable < input.quantity) throw new ConflictException('Insufficient stock');
+
+      const parameters = await manager.find(BusinessParameter, { where: { isActive: true } });
+      const values = new Map(parameters.map((parameter) => [parameter.key, Number(parameter.integerValue)]));
+      const baseFeeCop = values.get(BusinessParameterKey.BASE_FEE_COP);
+      const deliveryFeeCop = values.get(BusinessParameterKey.DELIVERY_FEE_COP);
+      const reservationMinutes = values.get(BusinessParameterKey.RESERVATION_MINUTES);
+      if (baseFeeCop === undefined || deliveryFeeCop === undefined || reservationMinutes === undefined) {
+        throw new ConflictException('Business pricing parameters are not configured');
+      }
+
+      const subtotalCop = Number(product.priceCop) * input.quantity;
+      const totalCop = subtotalCop + baseFeeCop + deliveryFeeCop;
+      const reservationExpiresAt = new Date(Date.now() + reservationMinutes * 60_000);
+
+      product.stockAvailable -= input.quantity;
+      product.stockReserved += input.quantity;
+      await manager.save(product);
+
+      const sale = await manager.save(Sale, manager.create(Sale, {
+        customerId: customer.id,
+        status: SaleStatus.PENDING,
+        baseFeeCop: String(baseFeeCop),
+        deliveryFeeCop: String(deliveryFeeCop),
+        totalCop: String(totalCop),
+        idempotencyKey: input.idempotencyKey,
+        reservationExpiresAt,
+      }));
+
+      await manager.save(SaleItem, manager.create(SaleItem, {
+        saleId: sale.id,
+        productId: product.id,
+        productName: product.name,
+        unitPriceCop: product.priceCop,
+        quantity: input.quantity,
+        subtotalCop: String(subtotalCop),
+      }));
+      await manager.save(Delivery, manager.create(Delivery, {
+        saleId: sale.id,
+        recipientName: input.recipientName,
+        recipientPhone: input.recipientPhone,
+        address: input.address,
+        city: input.city,
+        additionalInformation: input.additionalInformation ?? null,
+      }));
+      await manager.save(InventoryReservation, manager.create(InventoryReservation, {
+        saleId: sale.id,
+        productId: product.id,
+        quantity: input.quantity,
+        status: ReservationStatus.ACTIVE,
+        expiresAt: reservationExpiresAt,
+        releasedAt: null,
+        confirmedAt: null,
+      }));
+
+      return {
+        saleId: sale.id,
+        status: sale.status,
+        productName: product.name,
+        unitPriceCop: Number(product.priceCop),
+        quantity: input.quantity,
+        subtotalCop,
+        baseFeeCop,
+        deliveryFeeCop,
+        totalCop,
+        reservationExpiresAt,
+      };
+    });
+  }
+}

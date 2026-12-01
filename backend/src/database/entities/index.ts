@@ -1,4 +1,6 @@
 export * from './customer.entity.js';
+export * from './business-parameter.entity.js';
+export * from './business-parameter-key.js';
 export * from './delivery.entity.js';
 export * from './enums.js';
 export * from './inventory-reservation.entity.js';

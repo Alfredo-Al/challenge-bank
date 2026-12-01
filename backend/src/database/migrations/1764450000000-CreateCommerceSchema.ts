@@ -5,6 +5,7 @@ export class CreateCommerceSchema1764450000000 implements MigrationInterface {
 
   async up(queryRunner: QueryRunner): Promise<void> {
     await queryRunner.query(`CREATE EXTENSION IF NOT EXISTS "pgcrypto"`);
+    await queryRunner.query(`CREATE TABLE "business_parameters" ("id" uuid NOT NULL DEFAULT gen_random_uuid(), "key" character varying(100) NOT NULL, "integer_value" bigint NOT NULL, "description" character varying(200), "is_active" boolean NOT NULL DEFAULT true, "created_at" TIMESTAMPTZ NOT NULL DEFAULT now(), "updated_at" TIMESTAMPTZ NOT NULL DEFAULT now(), CONSTRAINT "PK_business_parameters" PRIMARY KEY ("id"), CONSTRAINT "UQ_business_parameters_key" UNIQUE ("key"), CONSTRAINT "CHK_business_parameters_value" CHECK ("integer_value" >= 0))`);
     await queryRunner.query(`CREATE TABLE "products" ("id" uuid NOT NULL DEFAULT gen_random_uuid(), "name" character varying(160) NOT NULL, "description" text NOT NULL, "price_cop" bigint NOT NULL, "stock_available" integer NOT NULL DEFAULT 0, "stock_reserved" integer NOT NULL DEFAULT 0, "is_active" boolean NOT NULL DEFAULT true, "created_at" TIMESTAMPTZ NOT NULL DEFAULT now(), "updated_at" TIMESTAMPTZ NOT NULL DEFAULT now(), CONSTRAINT "PK_products" PRIMARY KEY ("id"), CONSTRAINT "CHK_products_price" CHECK ("price_cop" >= 0), CONSTRAINT "CHK_products_stock" CHECK ("stock_available" >= 0 AND "stock_reserved" >= 0))`);
     await queryRunner.query(`CREATE TABLE "customers" ("id" uuid NOT NULL DEFAULT gen_random_uuid(), "name" character varying(160) NOT NULL, "email" character varying(320) NOT NULL, "phone" character varying(40) NOT NULL, "created_at" TIMESTAMPTZ NOT NULL DEFAULT now(), "updated_at" TIMESTAMPTZ NOT NULL DEFAULT now(), CONSTRAINT "PK_customers" PRIMARY KEY ("id"))`);
     await queryRunner.query(`CREATE TABLE "sales" ("id" uuid NOT NULL DEFAULT gen_random_uuid(), "customer_id" uuid NOT NULL, "status" character varying(20) NOT NULL DEFAULT 'PENDING', "base_fee_cop" bigint NOT NULL, "delivery_fee_cop" bigint NOT NULL, "total_cop" bigint NOT NULL, "idempotency_key" character varying(160) NOT NULL, "reservation_expires_at" TIMESTAMPTZ NOT NULL, "created_at" TIMESTAMPTZ NOT NULL DEFAULT now(), "updated_at" TIMESTAMPTZ NOT NULL DEFAULT now(), CONSTRAINT "PK_sales" PRIMARY KEY ("id"), CONSTRAINT "UQ_sales_idempotency" UNIQUE ("idempotency_key"), CONSTRAINT "FK_sales_customer" FOREIGN KEY ("customer_id") REFERENCES "customers"("id") ON DELETE RESTRICT, CONSTRAINT "CHK_sales_amounts" CHECK ("base_fee_cop" >= 0 AND "delivery_fee_cop" >= 0 AND "total_cop" >= 0))`);
@@ -19,6 +20,6 @@ export class CreateCommerceSchema1764450000000 implements MigrationInterface {
   }
 
   async down(queryRunner: QueryRunner): Promise<void> {
-    for (const table of ['inventory_reservations', 'payment_transactions', 'deliveries', 'sale_items', 'sales', 'customers', 'products']) await queryRunner.query(`DROP TABLE "${table}"`);
+    for (const table of ['inventory_reservations', 'payment_transactions', 'deliveries', 'sale_items', 'sales', 'customers', 'products', 'business_parameters']) await queryRunner.query(`DROP TABLE "${table}"`);
   }
 }

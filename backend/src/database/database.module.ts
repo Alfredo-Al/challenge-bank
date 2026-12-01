@@ -1,6 +1,6 @@
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
-import { Customer, Delivery, InventoryReservation, PaymentTransaction, Product, Sale, SaleItem } from './entities/index.js';
+import { BusinessParameter, Customer, Delivery, InventoryReservation, PaymentTransaction, Product, Sale, SaleItem } from './entities/index.js';
 
 @Module({
   imports: [
@@ -8,12 +8,12 @@ import { Customer, Delivery, InventoryReservation, PaymentTransaction, Product, 
       useFactory: () => ({
         type: 'postgres' as const,
         url: process.env.DATABASE_URL ?? 'postgres://postgres:postgres@localhost:5432/wompi_challenge',
-        entities: [Customer, Delivery, InventoryReservation, PaymentTransaction, Product, Sale, SaleItem],
+        entities: [BusinessParameter, Customer, Delivery, InventoryReservation, PaymentTransaction, Product, Sale, SaleItem],
         synchronize: false,
         autoLoadEntities: true,
       }),
     }),
-    TypeOrmModule.forFeature([Customer, Delivery, InventoryReservation, PaymentTransaction, Product, Sale, SaleItem]),
+    TypeOrmModule.forFeature([BusinessParameter, Customer, Delivery, InventoryReservation, PaymentTransaction, Product, Sale, SaleItem]),
   ],
   exports: [TypeOrmModule],
 })
