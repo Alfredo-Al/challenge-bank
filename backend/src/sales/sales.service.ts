@@ -6,7 +6,8 @@ import { InventoryReservation } from '../database/entities/inventory-reservation
 import { Product } from '../database/entities/product.entity.js';
 import { SaleItem } from '../database/entities/sale-item.entity.js';
 import { Sale } from '../database/entities/sale.entity.js';
-import { SaleStatus, ReservationStatus } from '../database/entities/enums.js';
+import { PaymentStatus, SaleStatus, ReservationStatus } from '../database/entities/enums.js';
+import { PaymentTransaction } from '../database/entities/payment-transaction.entity.js';
 import { CreateSaleDto } from './dto/create-sale.dto.js';
 
 @Injectable()
@@ -80,6 +81,15 @@ export class SalesService {
         expiresAt: reservationExpiresAt,
         releasedAt: null,
         confirmedAt: null,
+      }));
+      await manager.save(PaymentTransaction, manager.create(PaymentTransaction, {
+        saleId: sale.id,
+        provider: 'MOCK',
+        providerReference: null,
+        status: PaymentStatus.PENDING,
+        amountCop: String(totalCop),
+        idempotencyKey: `${input.idempotencyKey}:payment`,
+        failureReason: null,
       }));
 
       return {
