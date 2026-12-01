@@ -106,4 +106,15 @@ export class SalesService {
       };
     });
   }
+
+  async findStatus(id: string) {
+    const sale = await this.dataSource.getRepository(Sale).findOne({ where: { id } });
+    if (!sale) throw new NotFoundException('Sale not found');
+    const [item, payment, reservation] = await Promise.all([
+      this.dataSource.getRepository(SaleItem).findOne({ where: { saleId: id } }),
+      this.dataSource.getRepository(PaymentTransaction).findOne({ where: { saleId: id }, order: { createdAt: 'DESC' } }),
+      this.dataSource.getRepository(InventoryReservation).findOne({ where: { saleId: id }, order: { createdAt: 'DESC' } }),
+    ]);
+    return { saleId: sale.id, status: sale.status, paymentStatus: payment?.status ?? null, providerReference: payment?.providerReference ?? null, reservationStatus: reservation?.status ?? null, productName: item?.productName ?? null, quantity: item?.quantity ?? null, totalCop: Number(sale.totalCop), createdAt: sale.createdAt };
+  }
 }

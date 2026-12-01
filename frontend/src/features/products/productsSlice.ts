@@ -7,7 +7,7 @@ export const fetchProducts = createAsyncThunk('products/fetch', async () => (awa
 const slice = createSlice({ name: 'products', initialState: { items: [] as Product[], loading: false, error: '' }, reducers: {}, extraReducers: (builder) => builder
   .addCase(fetchProducts.pending, (state) => { state.loading = true; state.error = ''; })
   .addCase(fetchProducts.fulfilled, (state, action) => { state.loading = false; state.items = action.payload; })
-  .addCase(fetchProducts.rejected, (state) => { state.loading = false; state.error = 'No pudimos cargar el producto.'; })),
+  .addCase(fetchProducts.rejected, (state) => { state.loading = false; state.error = 'No pudimos cargar el producto.'; }),
 });
 
 export default slice.reducer;
