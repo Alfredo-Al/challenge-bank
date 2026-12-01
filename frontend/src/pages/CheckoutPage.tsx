@@ -1,6 +1,7 @@
 import { FormEvent, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { api } from "../services/api";
+import { getAcceptance, tokenizeCard } from "../services/wompi";
 import mastercardLogo from "../assets/mastercard.svg";
 import visaLogo from "../assets/visa.svg";
 
@@ -79,8 +80,14 @@ export function CheckoutPage() {
       setError("El CVV no es válido.");
       return;
     }
+    if (!form.get("acceptTerms") || !form.get("acceptPersonalData")) {
+      setError("Debes aceptar los términos y el tratamiento de datos.");
+      return;
+    }
     setSaving(true);
     try {
+      const acceptance = await getAcceptance();
+      const wompiToken = await tokenizeCard({ number: cardNumber.replace(/\D/g, ""), expMonth: expiry.slice(0, 2), expYear: expiry.slice(3), cvc: cvv, cardHolder: String(form.get("name") ?? "") });
       const customer = (
         await api.post("/customers", {
           name: form.get("name"),
@@ -100,7 +107,7 @@ export function CheckoutPage() {
           city: form.get("city"),
         })
       ).data;
-      navigate("/summary", { state: { ...state, sale } });
+      navigate("/summary", { state: { ...state, sale, wompiToken, ...acceptance, customerEmail: form.get("email") } });
     } catch {
       setError("No pudimos crear la compra. Intenta nuevamente.");
     } finally {
@@ -191,6 +198,8 @@ export function CheckoutPage() {
             />
           </label>
         </div>
+        <label className="checkbox-label"><input type="checkbox" name="acceptTerms" required /> Acepto los <a href="#terms">términos y condiciones</a>.</label>
+        <label className="checkbox-label"><input type="checkbox" name="acceptPersonalData" required /> Autorizo el tratamiento de mis datos personales.</label>
         {error && <p className="error">{error}</p>}
         <button className="primary" disabled={saving} type="submit">
           {saving ? "Creando compra…" : "Revisar compra"}

@@ -3,7 +3,11 @@ export type MockPaymentOutcome = 'APPROVED' | 'DECLINED' | 'PENDING' | 'ERROR';
 export interface PaymentRequest {
   amountCop: number;
   idempotencyKey: string;
-  outcome: MockPaymentOutcome;
+  outcome?: MockPaymentOutcome;
+  customerEmail?: string;
+  wompiToken?: string;
+  acceptanceToken?: string;
+  personalDataAuthToken?: string;
 }
 
 export interface PaymentResult {

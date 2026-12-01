@@ -4,15 +4,16 @@ import { PaymentGateway, PaymentRequest, PaymentResult } from '../application/pa
 @Injectable()
 export class MockPaymentAdapter implements PaymentGateway {
   async process(request: PaymentRequest): Promise<PaymentResult> {
-    if (request.outcome === 'ERROR') {
+    const outcome = request.outcome ?? 'PENDING';
+    if (outcome === 'ERROR') {
       return { status: 'ERROR', provider: 'MOCK', providerReference: null, failureReason: 'Simulated provider error' };
     }
 
     return {
-      status: request.outcome,
+      status: outcome,
       provider: 'MOCK',
       providerReference: `mock_${request.idempotencyKey}`,
-      failureReason: request.outcome === 'DECLINED' ? 'Simulated decline' : null,
+      failureReason: outcome === 'DECLINED' ? 'Simulated decline' : null,
     };
   }
 }

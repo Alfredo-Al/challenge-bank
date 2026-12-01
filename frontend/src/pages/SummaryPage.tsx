@@ -22,7 +22,11 @@ export function SummaryPage() {
     try {
       await api.post("/payments/process", {
         saleId: sale.saleId,
-        outcome: import.meta.env.VITE_MOCK_PAYMENT_OUTCOME ?? "PENDING",
+        outcome: import.meta.env.VITE_PAYMENT_PROVIDER === "MOCK" ? (import.meta.env.VITE_MOCK_PAYMENT_OUTCOME ?? "PENDING") : undefined,
+        wompiToken: sale.wompiToken,
+        acceptanceToken: sale.acceptanceToken,
+        personalDataAuthToken: sale.personalDataAuthToken,
+        customerEmail: sale.customerEmail,
       });
       navigate("/result", { state });
     } catch {
