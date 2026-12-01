@@ -24,3 +24,15 @@
 .quantity button:active {
   transform: scale(0.94);
 }
+
+.card-number-label {
+  align-items: center;
+  display: flex;
+  gap: 10px;
+}
+
+.card-brand-logo {
+  height: 22px;
+  object-fit: contain;
+  width: 40px;
+}

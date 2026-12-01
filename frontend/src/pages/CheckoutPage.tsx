@@ -1,6 +1,8 @@
 import { FormEvent, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { api } from "../services/api";
+import mastercardLogo from "../assets/mastercard.svg";
+import visaLogo from "../assets/visa.svg";
 
 export function passesLuhn(value: string) {
   const digits = value.replace(/\D/g, "");
@@ -141,11 +143,14 @@ export function CheckoutPage() {
           Ciudad
           <input required name="city" />
         </label>
-        <h2>
-          Tarjeta {brand && <small className="brand-label">{brand}</small>}
-        </h2>
+        <h2>Tarjeta</h2>
         <label>
-          Número de tarjeta
+          <span className="card-number-label">
+            <span>Número de tarjeta</span>
+            {brand && (
+              <img className="card-brand-logo" src={brand === "Visa" ? visaLogo : mastercardLogo} alt={brand} />
+            )}
+          </span>
           <input
             required
             name="cardNumber"
