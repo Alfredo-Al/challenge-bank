@@ -32,6 +32,13 @@ export class PaymentsService {
       await manager.save(payment);
 
       if (result.status === 'APPROVED') {
+        const product = await manager.findOne(Product, { where: { id: reservation.productId }, lock: { mode: 'pessimistic_write' } });
+        if (!product) throw new NotFoundException('Reserved product not found');
+        if (product.stockReserved < reservation.quantity) {
+          throw new ConflictException('Reserved stock is inconsistent');
+        }
+        product.stockReserved -= reservation.quantity;
+        await manager.save(product);
         reservation.status = ReservationStatus.CONFIRMED;
         reservation.confirmedAt = new Date();
         sale.status = SaleStatus.APPROVED;

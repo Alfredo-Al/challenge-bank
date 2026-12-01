@@ -24,11 +24,16 @@ export class InventoryExpirationService {
       if (!reservation || reservation.status !== ReservationStatus.ACTIVE) return false;
       const product = await manager.findOne(Product, { where: { id: reservation.productId }, lock: { mode: 'pessimistic_write' } });
       if (!product) return false;
-      product.stockAvailable += reservation.quantity;
-      product.stockReserved -= reservation.quantity;
+      const canReleaseStock = product.stockReserved >= reservation.quantity;
+      if (canReleaseStock) {
+        product.stockAvailable += reservation.quantity;
+        product.stockReserved -= reservation.quantity;
+        await manager.save(product);
+      } else {
+        this.logger.error(`Reservation ${reservation.id} has inconsistent reserved stock; marking it expired without changing product stock`);
+      }
       reservation.status = ReservationStatus.EXPIRED;
       reservation.releasedAt = new Date();
-      await manager.save(product);
       await manager.save(reservation);
       await manager.update(Sale, { id: reservation.saleId, status: SaleStatus.PENDING }, { status: SaleStatus.EXPIRED });
       this.logger.log(`Released expired reservation ${reservation.id}`);
