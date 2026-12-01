@@ -2,8 +2,8 @@ import { FormEvent, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { api } from '../services/api';
 
-function passesLuhn(value: string) { const digits = value.replace(/\D/g, ''); let sum = 0; let alternate = false; for (let i = digits.length - 1; i >= 0; i -= 1) { let digit = Number(digits[i]); if (alternate) { digit *= 2; if (digit > 9) digit -= 9; } sum += digit; alternate = !alternate; } return digits.length >= 12 && sum % 10 === 0; }
-function cardBrand(value: string) { const digits = value.replace(/\D/g, ''); if (/^4/.test(digits)) return 'Visa'; if (/^(5[1-5]|2[2-7])/.test(digits)) return 'Mastercard'; return ''; }
+export function passesLuhn(value: string) { const digits = value.replace(/\D/g, ''); let sum = 0; let alternate = false; for (let i = digits.length - 1; i >= 0; i -= 1) { let digit = Number(digits[i]); if (alternate) { digit *= 2; if (digit > 9) digit -= 9; } sum += digit; alternate = !alternate; } return digits.length >= 12 && sum % 10 === 0; }
+export function cardBrand(value: string) { const digits = value.replace(/\D/g, ''); if (/^4/.test(digits)) return 'Visa'; if (/^(5[1-5]|2[2-7])/.test(digits)) return 'Mastercard'; return ''; }
 
 export function CheckoutPage() {
   const location = useLocation(); const navigate = useNavigate();

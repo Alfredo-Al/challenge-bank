@@ -46,3 +46,19 @@ Useful URLs:
 ## Payment safety
 
 Phase one uses a deterministic mock payment provider. Card fields are validated in the browser and are not sent to or stored by the backend. Real Wompi integration is reserved for a later phase.
+
+## Architecture
+
+See [docs/architecture.md](docs/architecture.md) for the application and checkout diagrams.
+
+## Tests
+
+```bash
+cd backend
+npm test
+npm run test:e2e
+
+cd ../frontend
+npm test
+npm run build
+```
