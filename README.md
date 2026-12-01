@@ -39,9 +39,9 @@ npm run dev
 Useful URLs:
 
 - Frontend: http://localhost:5173
-- API: http://localhost:3000
-- Swagger: http://localhost:3000/api/docs
-- Health: http://localhost:3000/health
+- API: http://localhost:3001
+- Swagger: http://localhost:3001/api/docs
+- Health: http://localhost:3001/health
 
 ## Payment safety
 
