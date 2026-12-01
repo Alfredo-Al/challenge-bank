@@ -25,7 +25,10 @@ export const { ObserveModule, ObserveInstrument } = createObserveModule();
           DATABASE_URL: Joi.string().uri({ scheme: ['postgres', 'postgresql'] }).default('postgres://postgres:postgres@localhost:5433/wompi_challenge'),
           OBSERVE_APP_KEY: Joi.string().allow('').optional(),
           OBSERVE_APP_SECRET: Joi.string().allow('').optional(),
-        }).validate(config, { abortEarly: false });
+        }).validate(config, {
+          abortEarly: false,
+          allowUnknown: true,
+        });
         if (error) throw error;
         return value;
       },
