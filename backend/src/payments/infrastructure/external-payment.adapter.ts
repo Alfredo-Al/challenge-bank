@@ -25,15 +25,18 @@ export class ExternalPaymentAdapter implements PaymentGateway {
         payment_method_type: 'CARD',
       }),
     });
-    const body = (await response.json()) as { data?: { id?: string; status?: string; status_message?: string } };
-    if (!response.ok || !body.data?.id) throw new BadGatewayException('Payment provider transaction could not be created');
+    const body = (await response.json()) as { data?: { id?: string; status?: string; status_message?: string }; error?: { type?: string; reason?: string; messages?: string[] } };
+    if (!response.ok || !body.data?.id) {
+      const providerMessage = body.error?.reason ?? body.error?.messages?.join(', ');
+      throw new BadGatewayException(providerMessage ? `Payment provider rejected the transaction: ${providerMessage}` : 'Payment provider transaction could not be created');
+    }
     const status = body.data.status === 'APPROVED' || body.data.status === 'DECLINED' || body.data.status === 'ERROR' ? body.data.status : 'PENDING';
     return { status, provider: 'EXTERNAL', providerReference: body.data.id, failureReason: status === 'DECLINED' || status === 'ERROR' ? body.data.status_message ?? 'Payment provider transaction failed' : null };
   }
 
   async getStatus(providerReference: string): Promise<PaymentResult> {
     const response = await fetch(`${process.env.PAYMENT_API_BASE_URL}/transactions/${encodeURIComponent(providerReference)}`, {
-      headers: { Authorization: `Bearer ${process.env.PAYMENT_PUBLIC_KEY}` },
+      headers: { Authorization: `Bearer ${process.env.PAYMENT_PRIVATE_KEY}` },
     });
     const body = (await response.json()) as { data?: { id?: string; status?: string; status_message?: string } };
     if (!response.ok || !body.data?.id) throw new BadGatewayException('Payment provider transaction status could not be retrieved');
