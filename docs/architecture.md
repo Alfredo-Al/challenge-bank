@@ -6,7 +6,6 @@ flowchart LR
   API --> App[Application services]
   App --> DB[(PostgreSQL)]
   App --> Gateway[PaymentGateway port]
-  Gateway --> Mock[MockPaymentAdapter]
   Gateway --> Provider[Sandbox payment adapter]
 ```
 
@@ -32,4 +31,4 @@ sequenceDiagram
 
 The browser never sends raw card data to the backend. The backend remains authoritative for prices, fees, inventory and transaction status.
 
-The payment provider is selected through configuration. The Mock adapter is used for deterministic tests; the Sandbox adapter tokenizes/creates payments through the provider API and a scheduled backend job polls pending transactions until they reach a terminal state. This avoids depending on an externally configured webhook for the challenge environment.
+The Sandbox adapter tokenizes/creates payments through the provider API and a scheduled backend job polls pending transactions until they reach a terminal state. Tests replace the payment port directly with a test double, so test-only behavior is not part of the runtime application.

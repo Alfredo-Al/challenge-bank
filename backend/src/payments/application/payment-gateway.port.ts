@@ -1,9 +1,9 @@
-export type MockPaymentOutcome = 'APPROVED' | 'DECLINED' | 'PENDING' | 'ERROR';
+export type PaymentOutcome = 'APPROVED' | 'DECLINED' | 'PENDING' | 'ERROR';
 
 export interface PaymentRequest {
   amountCop: number;
   idempotencyKey: string;
-  outcome?: MockPaymentOutcome;
+  outcome?: PaymentOutcome;
   customerEmail?: string;
   providerCardToken?: string;
   acceptanceToken?: string;
@@ -11,7 +11,7 @@ export interface PaymentRequest {
 }
 
 export interface PaymentResult {
-  status: MockPaymentOutcome;
+  status: PaymentOutcome;
   provider: string;
   providerReference: string | null;
   failureReason: string | null;

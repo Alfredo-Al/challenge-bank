@@ -5,7 +5,7 @@ export function Layout() {
     <>
       <header className="topbar">
         <Link to="/" className="brand">
-          Demo Store
+          Daily Goods
         </Link>
         <span>Compra simple y segura</span>
       </header>

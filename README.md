@@ -45,7 +45,7 @@ Useful URLs:
 
 ## Payment safety
 
-Card fields are validated and tokenized in the browser. Raw card data is never sent to or stored by our backend. The backend receives only the provider card token and acceptance data. Sandbox is selected with `PAYMENT_PROVIDER=EXTERNAL`; use `PAYMENT_PROVIDER=MOCK` for deterministic local payment outcomes.
+Card fields are validated and tokenized in the browser. Raw card data is never sent to or stored by our backend. The backend receives only the provider card token and acceptance data. The application uses the Sandbox payment provider configured through the server environment.
 
 ## Architecture
 
