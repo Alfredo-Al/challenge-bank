@@ -1,58 +1,15 @@
 import { FormEvent, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { api } from "../services/api";
-import { getAcceptance, tokenizeCard } from "../services/wompi";
+import { tokenizeCard } from "../services/payment-provider";
+import { cardBrand, formatCardNumber, formatExpiry, isValidExpiry, passesLuhn } from "./checkout-validation";
 import mastercardLogo from "../assets/mastercard.svg";
 import visaLogo from "../assets/visa.svg";
-
-export function passesLuhn(value: string) {
-  const digits = value.replace(/\D/g, "");
-  let sum = 0;
-  let alternate = false;
-  for (let i = digits.length - 1; i >= 0; i -= 1) {
-    let digit = Number(digits[i]);
-    if (alternate) {
-      digit *= 2;
-      if (digit > 9) digit -= 9;
-    }
-    sum += digit;
-    alternate = !alternate;
-  }
-  return digits.length >= 12 && sum % 10 === 0;
-}
-export function cardBrand(value: string) {
-  const digits = value.replace(/\D/g, "");
-  if (/^4/.test(digits)) return "Visa";
-  if (/^(5[1-5]|2[2-7])/.test(digits)) return "Mastercard";
-  return "";
-}
-export function formatCardNumber(value: string) {
-  return value
-    .replace(/\D/g, "")
-    .slice(0, 16)
-    .replace(/(\d{4})(?=\d)/g, "$1 ");
-}
-export function formatExpiry(value: string) {
-  const digits = value.replace(/\D/g, "").slice(0, 4);
-  return digits.length > 2
-    ? `${digits.slice(0, 2)}/${digits.slice(2)}`
-    : digits;
-}
-export function isValidExpiry(value: string, now = new Date()) {
-  const match = /^(0[1-9]|1[0-2])\/(\d{2})$/.exec(value);
-  if (!match) return false;
-  const expiryMonth = Number(match[1]);
-  const expiryYear = 2000 + Number(match[2]);
-  return (
-    expiryYear > now.getFullYear() ||
-    (expiryYear === now.getFullYear() && expiryMonth >= now.getMonth() + 1)
-  );
-}
 
 export function CheckoutPage() {
   const location = useLocation();
   const navigate = useNavigate();
-  const state = location.state as {
+  const state = (location.state ?? JSON.parse(localStorage.getItem("checkout-selection") ?? "null")) as {
     productId?: string;
     quantity?: number;
   } | null;
@@ -61,6 +18,7 @@ export function CheckoutPage() {
   const [brand, setBrand] = useState("");
   const [cardNumber, setCardNumber] = useState("");
   const [expiry, setExpiry] = useState("");
+  const [modal, setModal] = useState<"terms" | "privacy" | null>(null);
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     setError("");
@@ -86,8 +44,8 @@ export function CheckoutPage() {
     }
     setSaving(true);
     try {
-      const acceptance = await getAcceptance();
-      const wompiToken = await tokenizeCard({ number: cardNumber.replace(/\D/g, ""), expMonth: expiry.slice(0, 2), expYear: expiry.slice(3), cvc: cvv, cardHolder: String(form.get("name") ?? "") });
+      const acceptance = (await api.get("/payments/acceptance")).data;
+      const providerCardToken = await tokenizeCard({ number: cardNumber.replace(/\D/g, ""), expMonth: expiry.slice(0, 2), expYear: expiry.slice(3), cvc: cvv, cardHolder: String(form.get("name") ?? "") });
       const customer = (
         await api.post("/customers", {
           name: form.get("name"),
@@ -107,7 +65,7 @@ export function CheckoutPage() {
           city: form.get("city"),
         })
       ).data;
-      navigate("/summary", { state: { ...state, sale, wompiToken, ...acceptance, customerEmail: form.get("email") } });
+      navigate("/summary", { state: { ...state, sale, providerCardToken, ...acceptance, customerEmail: form.get("email") } });
     } catch {
       setError("No pudimos crear la compra. Intenta nuevamente.");
     } finally {
@@ -124,10 +82,12 @@ export function CheckoutPage() {
       </div>
     );
   return (
-    <section className="narrow">
-      <p className="eyebrow">Paso 1 de 2</p>
-      <h1>Datos de compra</h1>
-      <form className="card form" onSubmit={submit}>
+    <section className="modal-backdrop checkout-backdrop" role="presentation" onClick={() => navigate("/")}>
+      <div className="modal checkout-modal" role="dialog" aria-modal="true" aria-labelledby="checkout-title" onClick={(event) => event.stopPropagation()}>
+        <button type="button" className="modal-close" aria-label="Cerrar" onClick={() => navigate("/")}>×</button>
+        <p className="eyebrow">Paso 1 de 2</p>
+        <h1 id="checkout-title">Datos de compra</h1>
+        <form className="form" onSubmit={submit}>
         <h2>Cliente</h2>
         <label>
           Nombre
@@ -198,13 +158,28 @@ export function CheckoutPage() {
             />
           </label>
         </div>
-        <label className="checkbox-label"><input type="checkbox" name="acceptTerms" required /> Acepto los <a href="#terms">términos y condiciones</a>.</label>
-        <label className="checkbox-label"><input type="checkbox" name="acceptPersonalData" required /> Autorizo el tratamiento de mis datos personales.</label>
+        <label className="checkbox-label"><input type="checkbox" name="acceptTerms" required /> Acepto los <button type="button" className="link-button" onClick={() => setModal("terms")}>términos y condiciones</button>.</label>
+        <label className="checkbox-label"><input type="checkbox" name="acceptPersonalData" required /> Autorizo el <button type="button" className="link-button" onClick={() => setModal("privacy")}>tratamiento de mis datos personales</button>.</label>
         {error && <p className="error">{error}</p>}
         <button className="primary" disabled={saving} type="submit">
           {saving ? "Creando compra…" : "Revisar compra"}
         </button>
-      </form>
+        </form>
+      {modal && (
+        <div className="modal-backdrop" role="presentation" onClick={() => setModal(null)}>
+          <div className="modal" role="dialog" aria-modal="true" aria-labelledby="modal-title" onClick={(event) => event.stopPropagation()}>
+            <button type="button" className="modal-close" aria-label="Cerrar" onClick={() => setModal(null)}>×</button>
+            <h2 id="modal-title">{modal === "terms" ? "Términos y condiciones" : "Tratamiento de datos personales"}</h2>
+            {modal === "terms" ? (
+              <p>Al realizar esta compra confirmas que revisaste el producto, el precio, los costos de entrega y las condiciones de pago. La compra queda sujeta a la confirmación del pago y a la disponibilidad del inventario.</p>
+            ) : (
+              <p>Autorizas el uso de tus datos personales para gestionar la compra, procesar el pago, coordinar la entrega y atender solicitudes relacionadas con esta operación. No almacenamos los datos completos de tu tarjeta.</p>
+            )}
+            <button type="button" className="primary" onClick={() => setModal(null)}>Cerrar</button>
+          </div>
+        </div>
+      )}
+      </div>
     </section>
   );
 }

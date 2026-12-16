@@ -176,6 +176,67 @@ h1 {
   color: #2167db;
   cursor: pointer;
 }
+.checkbox-label {
+  display: flex !important;
+  grid-template-columns: auto 1fr;
+  align-items: flex-start;
+  gap: 8px !important;
+  line-height: 1.5;
+}
+.checkbox-label input {
+  width: auto;
+  margin-top: 4px;
+}
+.checkbox-label .link-button {
+  display: inline;
+  padding: 0;
+  font: inherit;
+}
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 10;
+  display: grid;
+  place-items: center;
+  padding: 20px;
+  background: #17203399;
+}
+.modal {
+  position: relative;
+  width: min(100%, 560px);
+  max-height: 90vh;
+  overflow: auto;
+  border-radius: 18px;
+  background: #fff;
+  padding: 28px;
+  box-shadow: 0 20px 60px #17203340;
+}
+.checkout-modal,
+.summary-modal {
+  max-height: 88vh;
+}
+.checkout-modal h1,
+.summary-modal h1 {
+  font-size: 30px;
+  margin-right: 30px;
+}
+.modal h2 {
+  margin-top: 0;
+}
+.modal p {
+  color: #647084;
+  line-height: 1.6;
+}
+.modal-close {
+  position: absolute;
+  top: 12px;
+  right: 16px;
+  border: 0;
+  background: transparent;
+  color: #647084;
+  cursor: pointer;
+  font-size: 28px;
+}
 .center {
   text-align: center;
 }

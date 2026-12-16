@@ -11,7 +11,7 @@ export class ProcessPaymentDto {
 
   @IsOptional()
   @IsString()
-  wompiToken?: string;
+  providerCardToken?: string;
 
   @IsOptional()
   @IsString()

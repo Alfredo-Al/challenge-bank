@@ -1,11 +1,10 @@
-import { describe, expect, it } from "vitest";
 import {
   cardBrand,
   formatCardNumber,
   formatExpiry,
   isValidExpiry,
   passesLuhn,
-} from "./CheckoutPage";
+} from "./checkout-validation";
 
 describe("checkout card validation", () => {
   it("accepts a valid Visa number", () =>

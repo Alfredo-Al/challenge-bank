@@ -59,13 +59,13 @@ export function ProductPage() {
         </div>
         <button
           className="primary"
-          onClick={() =>
-            navigate("/checkout", {
-              state: { productId: product.id, quantity },
-            })
-          }
+          onClick={() => {
+            const selection = { productId: product.id, quantity };
+            localStorage.setItem("checkout-selection", JSON.stringify(selection));
+            navigate("/checkout", { state: selection });
+          }}
         >
-          Continuar compra
+          Pay with credit card
         </button>
       </article>
     </section>

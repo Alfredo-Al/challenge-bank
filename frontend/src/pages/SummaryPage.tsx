@@ -6,6 +6,10 @@ export function SummaryPage() {
   const navigate = useNavigate();
   const { state } = useLocation();
   const sale = state?.sale;
+  const providerCardToken = state?.providerCardToken;
+  const acceptanceToken = state?.acceptanceToken;
+  const personalDataAuthToken = state?.personalDataAuthToken;
+  const customerEmail = state?.customerEmail;
   const [processing, setProcessing] = useState(false);
   const [error, setError] = useState("");
   useEffect(() => {
@@ -23,10 +27,10 @@ export function SummaryPage() {
       await api.post("/payments/process", {
         saleId: sale.saleId,
         outcome: import.meta.env.VITE_PAYMENT_PROVIDER === "MOCK" ? (import.meta.env.VITE_MOCK_PAYMENT_OUTCOME ?? "PENDING") : undefined,
-        wompiToken: sale.wompiToken,
-        acceptanceToken: sale.acceptanceToken,
-        personalDataAuthToken: sale.personalDataAuthToken,
-        customerEmail: sale.customerEmail,
+        providerCardToken,
+        acceptanceToken,
+        personalDataAuthToken,
+        customerEmail,
       });
       navigate("/result", { state });
     } catch {
@@ -36,10 +40,11 @@ export function SummaryPage() {
     }
   };
   return (
-    <section className="narrow">
+    <section className="modal-backdrop summary-backdrop" role="presentation">
+      <div className="modal summary-modal" role="dialog" aria-modal="true" aria-labelledby="summary-title">
       <p className="eyebrow">Paso 2 de 2</p>
-      <h1>Resumen de compra</h1>
-      <div className="card summary">
+      <h1 id="summary-title">Resumen de compra</h1>
+      <div className="summary">
         <div>
           <span>Producto</span>
           <strong>{sale.productName}</strong>
@@ -77,6 +82,7 @@ export function SummaryPage() {
         >
           {processing ? "Procesando…" : "Confirmar compra"}
         </button>
+      </div>
       </div>
     </section>
   );
