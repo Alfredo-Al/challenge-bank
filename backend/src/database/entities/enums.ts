@@ -11,7 +11,6 @@ export enum PaymentStatus {
   APPROVED = 'APPROVED',
   DECLINED = 'DECLINED',
   ERROR = 'ERROR',
-  UNKNOWN = 'UNKNOWN',
 }
 
 export enum ReservationStatus {

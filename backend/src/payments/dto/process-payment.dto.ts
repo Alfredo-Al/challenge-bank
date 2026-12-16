@@ -1,5 +1,5 @@
 import { IsIn, IsOptional, IsString, IsUUID } from 'class-validator';
-import type { MockPaymentOutcome } from '../application/payment-gateway.port.js';
+import type { PaymentOutcome } from '../application/payment-gateway.port.js';
 
 export class ProcessPaymentDto {
   @IsUUID()
@@ -7,7 +7,7 @@ export class ProcessPaymentDto {
 
   @IsOptional()
   @IsIn(['APPROVED', 'DECLINED', 'PENDING', 'ERROR'])
-  outcome?: MockPaymentOutcome;
+  outcome?: PaymentOutcome;
 
   @IsOptional()
   @IsString()

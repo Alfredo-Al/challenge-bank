@@ -4,6 +4,7 @@ import request from 'supertest';
 import { App } from 'supertest/types.js';
 import { DataSource } from 'typeorm';
 import { AppModule } from '../src/app.module.js';
+import { PAYMENT_GATEWAY } from '../src/payments/application/payment-gateway.port.js';
 
 describe('Commerce flow (e2e)', () => {
   let app: INestApplication<App>;
@@ -11,7 +12,12 @@ describe('Commerce flow (e2e)', () => {
   let initialStock: number;
 
   beforeAll(async () => {
-    const module = await Test.createTestingModule({ imports: [AppModule] }).compile();
+    const testGateway = {
+      process: async (request: { outcome?: 'APPROVED' | 'DECLINED' | 'PENDING' | 'ERROR'; idempotencyKey: string }) => ({ status: request.outcome ?? 'PENDING', provider: 'TEST', providerReference: `test_${request.idempotencyKey}`, failureReason: null }),
+      getStatus: async (providerReference: string) => ({ status: 'PENDING' as const, provider: 'TEST', providerReference, failureReason: null }),
+      getAcceptance: async () => ({ acceptanceToken: 'test_acceptance', personalDataAuthToken: 'test_personal_data' }),
+    };
+    const module = await Test.createTestingModule({ imports: [AppModule] }).overrideProvider(PAYMENT_GATEWAY).useValue(testGateway).compile();
     app = module.createNestApplication();
     await app.init();
     const products = await request(app.getHttpServer()).get('/api/v1/products').expect(200);
@@ -25,7 +31,7 @@ describe('Commerce flow (e2e)', () => {
     const suffix = Date.now();
     const customer = await request(app.getHttpServer()).post('/api/v1/customers').send({ name: 'E2E Customer', email: `e2e-${suffix}@example.com`, phone: '3000000000' }).expect(201);
     const sale = await request(app.getHttpServer()).post('/api/v1/sales').send({ customerId: customer.body.id, productId, quantity: 1, idempotencyKey: `e2e-${suffix}`, recipientName: 'E2E Customer', recipientPhone: '3000000000', address: 'Calle E2E 1', city: 'Bogota' }).expect(201);
-    expect(sale.body).toMatchObject({ status: 'PENDING', quantity: 1, subtotalCop: 250000 });
+    expect(sale.body).toMatchObject({ status: 'PENDING', quantity: 1, subtotalCop: 89900 });
     const product = await request(app.getHttpServer()).get(`/api/v1/products/${productId}`).expect(200);
     expect(product.body.stockAvailable).toBe(initialStock - 1);
   });

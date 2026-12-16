@@ -3,6 +3,7 @@ import { useDispatch, useSelector } from "react-redux";
 import { useNavigate } from "react-router-dom";
 import type { AppDispatch, RootState } from "../store";
 import { fetchProducts } from "../features/products/productsSlice";
+import productImage from "../assets/products/thermal-bottle.png";
 
 const money = (value: number) =>
   new Intl.NumberFormat("es-CO", {
@@ -28,8 +29,8 @@ export function ProductPage() {
     return <div className="state">No hay productos disponibles.</div>;
   return (
     <section className="product-grid">
-      <div className="product-image" aria-label="Imagen del producto">
-        DEMO
+      <div className="product-image">
+        <img src={productImage} alt={product.name} />
       </div>
       <article className="card product-card">
         <p className="eyebrow">Producto destacado</p>

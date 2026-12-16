@@ -6,9 +6,3 @@ export interface Product {
   stockAvailable: number;
   isActive: boolean;
 }
-export interface CheckoutDraft {
-  productId: string;
-  quantity: number;
-  customerId?: string;
-  saleId?: string;
-}
