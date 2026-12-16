@@ -16,4 +16,12 @@ export class MockPaymentAdapter implements PaymentGateway {
       failureReason: outcome === 'DECLINED' ? 'Simulated decline' : null,
     };
   }
+
+  async getStatus(providerReference: string): Promise<PaymentResult> {
+    return { status: 'PENDING', provider: 'MOCK', providerReference, failureReason: null };
+  }
+
+  async getAcceptance() {
+    return { acceptanceToken: 'mock_acceptance', personalDataAuthToken: 'mock_personal_data' };
+  }
 }

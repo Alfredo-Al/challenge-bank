@@ -1,4 +1,4 @@
-import { Body, Controller, Post } from '@nestjs/common';
+import { Body, Controller, Get, Post } from '@nestjs/common';
 import { ProcessPaymentDto } from './dto/process-payment.dto.js';
 import { PaymentsService } from './payments.service.js';
 
@@ -11,8 +11,9 @@ export class PaymentsController {
     return this.paymentsService.process(input);
   }
 
-  @Post('webhook')
-  webhook(@Body() event: Record<string, any>) {
-    return this.paymentsService.handleWebhook(event);
+  @Get('acceptance')
+  acceptance() {
+    return this.paymentsService.getAcceptance();
   }
+
 }

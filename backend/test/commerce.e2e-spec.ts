@@ -17,7 +17,8 @@ describe('Commerce flow (e2e)', () => {
     const products = await request(app.getHttpServer()).get('/api/v1/products').expect(200);
     expect(products.body.length).toBeGreaterThan(0);
     productId = products.body[0].id;
-    initialStock = products.body[0].stockAvailable;
+    await app.get(DataSource).query('UPDATE products SET stock_available = 100, stock_reserved = 0 WHERE id = $1', [productId]);
+    initialStock = 100;
   });
 
   it('creates a customer and reserves stock for a sale', async () => {

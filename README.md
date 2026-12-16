@@ -1,17 +1,17 @@
-# Wompi Challenge Store
+# Challenge Bank Store
 
 Technical challenge project built with React, NestJS, TypeScript and PostgreSQL.
 
 ## Current scope
 
-The project currently includes the backend commerce foundation, inventory reservation flow, deterministic mock payment adapter, and the initial React checkout experience. No real financial transaction is performed and Wompi has not been integrated.
+The project implements a mobile-oriented React SPA and a NestJS API for a single-product checkout. It includes customer and delivery onboarding, stock reservations, Sandbox card tokenization/payment processing, payment polling, and a deterministic Mock provider for local tests.
 
 ## Local setup
 
 Start PostgreSQL:
 
 ```bash
-docker compose up -d postgres
+docker compose up -d
 ```
 
 The project exposes PostgreSQL on local port `5433` to avoid conflicts with an existing PostgreSQL installation.
@@ -45,20 +45,70 @@ Useful URLs:
 
 ## Payment safety
 
-Phase one uses a deterministic mock payment provider. Card fields are validated in the browser and are not sent to or stored by the backend. Real Wompi integration is reserved for a later phase.
+Card fields are validated and tokenized in the browser. Raw card data is never sent to or stored by our backend. The backend receives only the provider card token and acceptance data. Sandbox is selected with `PAYMENT_PROVIDER=EXTERNAL`; use `PAYMENT_PROVIDER=MOCK` for deterministic local payment outcomes.
 
 ## Architecture
 
 See [docs/architecture.md](docs/architecture.md) for the application and checkout diagrams.
+
+The API follows a layered/hexagonal structure: controllers only translate HTTP requests, application services hold business rules, and payment providers implement the `PaymentGateway` port. PostgreSQL is accessed through TypeORM repositories. Pending external payments are polled by a NestJS scheduled job; terminal results update the payment, sale, delivery and inventory in one database transaction.
+
+## Data model
+
+```text
+customers 1───* sales 1───* sale_items ───1 products
+sales 1───1 deliveries
+sales 1───1 payment_transactions
+sales 1───1 inventory_reservations ───1 products
+business_parameters stores fees and reservation rules
+```
+
+Products are seeded by `npm run db:seed`. There is intentionally no product-creation endpoint.
+
+## API
+
+Interactive Swagger documentation is available at `http://localhost:3001/api/docs`.
+
+Main endpoints:
+
+- `GET /api/v1/products` and `GET /api/v1/products/:id`: product and stock.
+- `POST /api/v1/customers`: create or update a customer by email.
+- `POST /api/v1/sales`: reserve stock and create a pending sale/payment.
+- `GET /api/v1/sales/:id/status`: safe checkout/payment status.
+- `GET /api/v1/payments/acceptance`: retrieve provider acceptance tokens through the backend.
+- `POST /api/v1/payments/process`: process the pending payment.
+- `POST /api/v1/deliveries`: delivery resource endpoint.
+- `GET /health`: health check.
+
+## Five-step checkout
+
+```text
+Product and stock → card/delivery information → summary → final status → product with refreshed stock
+```
+
+The frontend uses Redux Toolkit for product state. Non-sensitive checkout progress is persisted locally; raw card number, expiry and CVV are never persisted.
 
 ## Tests
 
 ```bash
 cd backend
 npm test
+npm run test:cov
 npm run test:e2e
 
 cd ../frontend
 npm test
+npm run test:cov
 npm run build
 ```
+
+Tests use Jest as required by the challenge. The current unit-test coverage is:
+
+- Backend: 100% statements, 100% lines, 100% functions and 80% branches for the documented unit-test scope.
+- Frontend: 92.1% statements, 90.9% lines, 80% functions and 94.44% branches for validation and Redux product-state logic.
+
+The coverage scope excludes framework composition, ORM entity declarations, database migrations and external-provider network adapters. Those boundaries are covered through build checks and end-to-end/integration verification rather than pretending they are unit-tested.
+
+## Cloud deployment
+
+The intended simple deployment is one AWS Free Tier EC2 instance running the existing Docker Compose stack, with HTTPS reverse proxy and environment variables supplied outside Git. PostgreSQL can remain in the Compose stack for the challenge deployment; no additional AWS services are required.

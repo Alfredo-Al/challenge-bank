@@ -5,7 +5,7 @@ export interface PaymentRequest {
   idempotencyKey: string;
   outcome?: MockPaymentOutcome;
   customerEmail?: string;
-  wompiToken?: string;
+  providerCardToken?: string;
   acceptanceToken?: string;
   personalDataAuthToken?: string;
 }
@@ -19,6 +19,8 @@ export interface PaymentResult {
 
 export interface PaymentGateway {
   process(request: PaymentRequest): Promise<PaymentResult>;
+  getStatus(providerReference: string): Promise<PaymentResult>;
+  getAcceptance(): Promise<{ acceptanceToken: string; personalDataAuthToken: string }>;
 }
 
 export const PAYMENT_GATEWAY = Symbol('PAYMENT_GATEWAY');

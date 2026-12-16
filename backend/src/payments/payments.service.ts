@@ -1,7 +1,6 @@
 import { ConflictException, Inject, Injectable, NotFoundException } from '@nestjs/common';
-import { createHash, timingSafeEqual } from 'node:crypto';
 import { DataSource } from 'typeorm';
-import { InventoryReservation, PaymentStatus, PaymentTransaction, Product, ReservationStatus, Sale, SaleStatus } from '../database/entities/index.js';
+import { Delivery, DeliveryStatus, InventoryReservation, PaymentStatus, PaymentTransaction, Product, ReservationStatus, Sale, SaleStatus } from '../database/entities/index.js';
 import { PAYMENT_GATEWAY } from './application/payment-gateway.port.js';
 import type { PaymentGateway } from './application/payment-gateway.port.js';
 import { ProcessPaymentDto } from './dto/process-payment.dto.js';
@@ -20,7 +19,7 @@ export class PaymentsService {
       amountCop: Number(pending.amountCop),
       idempotencyKey: pending.idempotencyKey,
       outcome: input.outcome,
-      wompiToken: input.wompiToken,
+      providerCardToken: input.providerCardToken,
       acceptanceToken: input.acceptanceToken,
       personalDataAuthToken: input.personalDataAuthToken,
       customerEmail: input.customerEmail,
@@ -34,7 +33,7 @@ export class PaymentsService {
       const reservation = await manager.findOne(InventoryReservation, { where: { saleId: input.saleId, status: ReservationStatus.ACTIVE }, lock: { mode: 'pessimistic_write' } });
       if (!sale || !reservation) throw new ConflictException('Sale reservation is not active');
 
-      payment.status = result.status === 'APPROVED' ? PaymentStatus.APPROVED : result.status === 'DECLINED' ? PaymentStatus.DECLINED : result.status === 'ERROR' ? PaymentStatus.ERROR : PaymentStatus.UNKNOWN;
+      payment.status = result.status === 'APPROVED' ? PaymentStatus.APPROVED : result.status === 'DECLINED' ? PaymentStatus.DECLINED : result.status === 'ERROR' ? PaymentStatus.ERROR : PaymentStatus.PENDING;
       payment.provider = result.provider;
       payment.providerReference = result.providerReference;
       payment.failureReason = result.failureReason;
@@ -51,6 +50,7 @@ export class PaymentsService {
         reservation.status = ReservationStatus.CONFIRMED;
         reservation.confirmedAt = new Date();
         sale.status = SaleStatus.APPROVED;
+        await manager.update(Delivery, { saleId: sale.id }, { status: DeliveryStatus.READY });
       } else if (result.status === 'DECLINED' || result.status === 'ERROR') {
         const product = await manager.findOne(Product, { where: { id: reservation.productId }, lock: { mode: 'pessimistic_write' } });
         if (!product) throw new NotFoundException('Reserved product not found');
@@ -68,20 +68,34 @@ export class PaymentsService {
     });
   }
 
-  async handleWebhook(event: Record<string, any>) {
-    if (event.environment !== 'test' || event.event !== 'transaction.updated' || !this.isValidWebhook(event)) {
-      throw new ConflictException('Invalid Wompi webhook');
+  getAcceptance() {
+    return this.gateway.getAcceptance();
+  }
+
+  async pollPendingPayments() {
+    const payments = await this.dataSource.getRepository(PaymentTransaction).find({ where: { status: PaymentStatus.PENDING } });
+    for (const payment of payments) {
+      if (!payment.providerReference) continue;
+      try {
+        const result = await this.gateway.getStatus(payment.providerReference);
+        if (result.status !== 'PENDING') await this.applyResult(payment.id, result);
+      } catch {
+        // Provider errors are retried on the next scheduled run.
+      }
     }
-    const transaction = event.data?.transaction;
-    const payment = await this.dataSource.getRepository(PaymentTransaction).findOne({ where: { providerReference: transaction?.id } });
-    if (!payment || payment.status !== PaymentStatus.UNKNOWN && payment.status !== PaymentStatus.PENDING) return { received: true };
-    const status = transaction.status === 'APPROVED' ? PaymentStatus.APPROVED : transaction.status === 'DECLINED' ? PaymentStatus.DECLINED : transaction.status === 'ERROR' ? PaymentStatus.ERROR : PaymentStatus.UNKNOWN;
+  }
+
+  private async applyResult(paymentId: string, result: { status: string; provider: string; providerReference: string | null; failureReason: string | null }) {
     await this.dataSource.transaction(async (manager) => {
-      const locked = await manager.findOne(PaymentTransaction, { where: { id: payment.id }, lock: { mode: 'pessimistic_write' } });
+      const locked = await manager.findOne(PaymentTransaction, { where: { id: paymentId }, lock: { mode: 'pessimistic_write' } });
       if (!locked || locked.status === PaymentStatus.APPROVED || locked.status === PaymentStatus.DECLINED || locked.status === PaymentStatus.ERROR) return;
+      const status = result.status === 'APPROVED' ? PaymentStatus.APPROVED : result.status === 'DECLINED' ? PaymentStatus.DECLINED : result.status === 'ERROR' ? PaymentStatus.ERROR : PaymentStatus.PENDING;
+      if (status === PaymentStatus.PENDING) return;
       locked.status = status;
+      locked.provider = result.provider;
+      locked.providerReference = result.providerReference;
+      locked.failureReason = result.failureReason;
       await manager.save(locked);
-      if (status === PaymentStatus.UNKNOWN) return;
       const sale = await manager.findOne(Sale, { where: { id: locked.saleId }, lock: { mode: 'pessimistic_write' } });
       const reservation = await manager.findOne(InventoryReservation, { where: { saleId: locked.saleId, status: ReservationStatus.ACTIVE }, lock: { mode: 'pessimistic_write' } });
       if (!sale || !reservation) return;
@@ -92,6 +106,7 @@ export class PaymentsService {
         reservation.status = ReservationStatus.CONFIRMED;
         reservation.confirmedAt = new Date();
         sale.status = SaleStatus.APPROVED;
+        await manager.update(Delivery, { saleId: sale.id }, { status: DeliveryStatus.READY });
         await manager.save(product);
       } else {
         const product = await manager.findOne(Product, { where: { id: reservation.productId }, lock: { mode: 'pessimistic_write' } });
@@ -106,16 +121,5 @@ export class PaymentsService {
       await manager.save(reservation);
       await manager.save(sale);
     });
-    return { received: true };
-  }
-
-  private isValidWebhook(event: Record<string, any>) {
-    const signature = event.signature;
-    if (!signature?.checksum || !Array.isArray(signature.properties) || !process.env.WOMPI_EVENTS_SECRET) return false;
-    const values = signature.properties.map((property: string) => property.split('.').reduce((value: any, key: string) => value?.[key], event.data?.transaction));
-    const source = `${values.join('')}${event.timestamp}${process.env.WOMPI_EVENTS_SECRET}`;
-    const expected = createHash('sha256').update(source).digest('hex').toUpperCase();
-    const actual = String(signature.checksum).toUpperCase();
-    return expected.length === actual.length && timingSafeEqual(Buffer.from(expected), Buffer.from(actual));
   }
 }
