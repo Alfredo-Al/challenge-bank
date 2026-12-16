@@ -44,6 +44,7 @@ body {
   background: #f1e8df;
   display: grid;
   place-items: center;
+  position: relative;
 }
 .product-image img {
   width: 100%;
@@ -51,6 +52,49 @@ body {
   min-height: 330px;
   object-fit: cover;
   display: block;
+}
+.product-gallery {
+  display: grid;
+  gap: 12px;
+}
+.gallery-arrow {
+  position: absolute;
+  top: 50%;
+  width: 38px;
+  height: 38px;
+  border: 0;
+  border-radius: 50%;
+  background: #ffffffd9;
+  color: #172033;
+  cursor: pointer;
+  font-size: 28px;
+  line-height: 1;
+  transform: translateY(-50%);
+  box-shadow: 0 4px 12px #17203326;
+}
+.gallery-arrow:hover {
+  background: #fff;
+}
+.gallery-prev { left: 14px; }
+.gallery-next { right: 14px; }
+.gallery-dots {
+  display: flex;
+  justify-content: center;
+  gap: 8px;
+}
+.gallery-dot {
+  width: 9px;
+  height: 9px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: #c5ccd8;
+  cursor: pointer;
+}
+.gallery-dot.active {
+  width: 24px;
+  border-radius: 8px;
+  background: #2167db;
 }
 .card {
   background: #fff;
@@ -63,6 +107,9 @@ body {
 h1 {
   font-size: clamp(30px, 5vw, 48px);
   margin: 8px 0 14px;
+}
+.product-card h1 {
+  font-size: clamp(24px, 4vw, 36px);
 }
 .eyebrow {
   color: #2969d9;
@@ -254,6 +301,101 @@ h1 {
   display: grid;
   place-items: center;
   font-size: 32px;
+}
+.receipt-page {
+  padding: 12px 0 40px;
+}
+.receipt {
+  overflow: hidden;
+  border: 1px solid #e5e9f0;
+  border-radius: 22px;
+  background: #fff;
+  box-shadow: 0 18px 45px #243b5a14;
+}
+.receipt-header {
+  padding: 28px 24px 24px;
+  text-align: center;
+  background: #f8fafc;
+}
+.receipt-header .result-icon {
+  margin: 0 auto 16px;
+}
+.receipt-header h1 {
+  margin: 6px 0 8px;
+  font-size: clamp(26px, 7vw, 38px);
+}
+.receipt-message,
+.receipt-footer p {
+  margin: 0;
+  color: #647084;
+  font-size: 14px;
+}
+.receipt-approved .result-icon {
+  background: #dff7e9;
+  color: #208358;
+}
+.receipt-declined .result-icon {
+  background: #fde6e8;
+  color: #bf3348;
+}
+.receipt-pending .result-icon {
+  background: #fff3d8;
+  color: #a66b00;
+}
+.receipt-approved .receipt-header {
+  background: #f2fbf6;
+}
+.receipt-declined .receipt-header {
+  background: #fff6f6;
+}
+.receipt-pending .receipt-header {
+  background: #fffaf0;
+}
+.receipt-amount {
+  display: grid;
+  gap: 8px;
+  padding: 22px 24px;
+  border-bottom: 1px dashed #d8deea;
+  text-align: center;
+}
+.receipt-amount span,
+.receipt-details span {
+  color: #647084;
+  font-size: 13px;
+}
+.receipt-amount strong {
+  font-size: 30px;
+}
+.receipt-details {
+  display: grid;
+  gap: 16px;
+  padding: 24px;
+}
+.receipt-details div {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 18px;
+}
+.receipt-details strong {
+  max-width: 65%;
+  text-align: right;
+  overflow-wrap: anywhere;
+  font-size: 14px;
+}
+.receipt-reference {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 11px !important;
+}
+.receipt-footer {
+  display: grid;
+  gap: 14px;
+  padding: 20px 24px 24px;
+  border-top: 1px dashed #d8deea;
+  text-align: center;
+}
+.receipt-footer .primary {
+  margin: 0;
 }
 .inline {
   display: inline-block;
