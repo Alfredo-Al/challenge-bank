@@ -36,6 +36,26 @@ npm install
 npm run dev
 ```
 
+Environment variables (templates with empty values in `backend/.env.example` and `frontend/.env.example`; real values never go into git):
+
+| Variable | Package | Required | Purpose |
+|---|---|---|---|
+| `NODE_ENV` | backend | no (`development`) | `production` makes every variable below mandatory: the API refuses to start if one is missing |
+| `PORT` | backend | no (`3001`) | HTTP port of the API |
+| `DATABASE_URL` | backend | production | PostgreSQL connection string. Locally defaults to the `docker compose` database; in production `docker-compose.prod.yml` builds it from `POSTGRES_PASSWORD` |
+| `POSTGRES_PASSWORD` | server `.env` | production | Password of the production database container |
+| `PAYMENT_API_BASE_URL` | backend | production | Payment provider **sandbox** base URL (ends in `/v1`) |
+| `PAYMENT_PUBLIC_KEY` | backend | production | Public sandbox key, used to read the acceptance tokens |
+| `PAYMENT_PRIVATE_KEY` | backend | production | Private sandbox key, used to create and query transactions. Secret |
+| `PAYMENT_INTEGRITY_SECRET` | backend | production | Signs each charge (`reference + amount + currency + secret`, SHA-256). Secret |
+| `FRONTEND_ORIGIN` | backend | production | Comma-separated origins allowed by CORS (no wildcard) |
+| `ORIGIN_SECRET` | backend | production | ≥ 32 chars; CloudFront sends it in `X-Origin-Verify` and the API rejects requests without it. Secret |
+| `VITE_API_URL` | frontend | no | API base URL. Local: `http://localhost:3001/api/v1`; production builds use the same-origin `/api/v1` |
+| `VITE_PAYMENT_API_BASE_URL` | frontend | yes | Sandbox base URL the browser uses to tokenize the card |
+| `VITE_PAYMENT_PUBLIC_KEY` | frontend | yes | Public sandbox key (public by design; never the private key) |
+
+The GitHub deploy workflow reads `AWS_REGION`, `AWS_DEPLOY_ROLE_ARN` and the two `VITE_PAYMENT_*` values from repository variables (see [How to deploy](#how-to-deploy)).
+
 Useful URLs:
 
 - Frontend: http://localhost:5173
@@ -47,6 +67,8 @@ Useful URLs:
 
 Card fields are validated and tokenized in the browser. Raw card data is never sent to or stored by our backend. The backend receives only the provider card token and acceptance data. The application uses the Sandbox payment provider configured through the server environment.
 
+API hardening: `helmet` sets security headers on every response (CSP, HSTS, `nosniff`, frame and cross-origin policies); `POST /payments/process` and `POST /sales` accept 10 attempts per minute per client and then answer `429` with `Retry-After` (against card testing and stock hoarding); every DTO is validated with unknown fields rejected; CORS allows only `FRONTEND_ORIGIN`; and in production the API only answers requests that come through CloudFront.
+
 ## Architecture
 
 See [docs/architecture.md](docs/architecture.md) for the application and checkout diagrams.
@@ -55,13 +77,89 @@ The API follows a layered/hexagonal structure: controllers only translate HTTP r
 
 ## Data model
 
-```text
-customers 1───* sales 1───* sale_items ───1 products
-sales 1───1 deliveries
-sales 1───1 payment_transactions
-sales 1───1 inventory_reservations ───1 products
-business_parameters stores fees and reservation rules
+```mermaid
+erDiagram
+    customers ||--o{ sales : places
+    sales ||--|{ sale_items : contains
+    products ||--o{ sale_items : "sold as"
+    sales ||--|| deliveries : "ships with"
+    sales ||--|{ payment_transactions : "paid by"
+    sales ||--|{ inventory_reservations : holds
+    products ||--o{ inventory_reservations : "reserved by"
+
+    products {
+        uuid id PK
+        varchar name
+        text description
+        bigint price_cop
+        int stock_available
+        int stock_reserved
+        bool is_active
+    }
+    customers {
+        uuid id PK
+        varchar name
+        varchar email UK
+        varchar phone
+    }
+    sales {
+        uuid id PK
+        uuid customer_id FK
+        varchar status "PENDING | APPROVED | DECLINED | EXPIRED | CANCELLED"
+        bigint base_fee_cop
+        bigint delivery_fee_cop
+        bigint total_cop
+        varchar idempotency_key UK
+        timestamptz reservation_expires_at
+    }
+    sale_items {
+        uuid id PK
+        uuid sale_id FK
+        uuid product_id FK
+        varchar product_name "snapshot at purchase time"
+        bigint unit_price_cop
+        int quantity
+        bigint subtotal_cop
+    }
+    deliveries {
+        uuid id PK
+        uuid sale_id FK,UK
+        varchar recipient_name
+        varchar recipient_phone
+        varchar address
+        varchar city
+        varchar status "PENDING | READY | SHIPPED | DELIVERED | CANCELLED"
+    }
+    payment_transactions {
+        uuid id PK
+        uuid sale_id FK
+        varchar provider_reference "provider transaction id"
+        varchar status "PENDING | APPROVED | DECLINED | ERROR"
+        bigint amount_cop
+        varchar idempotency_key UK
+        timestamptz submitted_at "set once the charge is sent"
+    }
+    inventory_reservations {
+        uuid id PK
+        uuid sale_id FK
+        uuid product_id FK
+        int quantity
+        varchar status "ACTIVE | CONFIRMED | RELEASED | EXPIRED"
+        timestamptz expires_at
+    }
+    business_parameters {
+        uuid id PK
+        varchar key UK "BASE_FEE_COP | DELIVERY_FEE_COP | RESERVATION_MINUTES"
+        bigint integer_value
+    }
 ```
+
+- Money is stored as integer pesos (`bigint`, COP); there are no floats anywhere.
+- Fees and the reservation time live in `business_parameters`, so the server computes every amount; the client never sends one.
+- Creating a sale moves units from `stock_available` to `stock_reserved` through an `inventory_reservations` row. An approved payment confirms it; a declined payment or an expired reservation gives the units back.
+- `idempotency_key` is unique on sales and payments, so a repeated request reuses the same sale and is never charged twice.
+- `sale_items` keeps the product name and unit price at purchase time, so later price changes do not alter past sales.
+- Every timestamp table also has `created_at` / `updated_at` (omitted above). Foreign keys and filtered columns (`status`, `expires_at`) are indexed.
 
 Products are seeded by `npm run db:seed`. There is intentionally no product-creation endpoint.
 
@@ -96,7 +194,9 @@ Main endpoints:
 Product and stock → card/delivery information → summary → final status → product with refreshed stock
 ```
 
-The frontend uses Redux Toolkit for product state. Non-sensitive checkout progress is persisted locally; raw card number, expiry and CVV are never persisted.
+The frontend uses Redux Toolkit. The checkout is a state machine: a single `step` in the store (`details` → `summary` → `result`) decides which screen is shown over the product page. Only what is needed to resume after a refresh is saved in `localStorage` (step, selection, idempotency key, delivery details, sale, card brand + last 4, status). On reload the sale status is fetched again. The card number, CVV and payment tokens are never saved; after a refresh on the summary the customer types the card again and keeps the same sale and reservation.
+
+Product photos are WebP (19–59 KB, down from 1.6–1.9 MB PNGs). The visible photo has fixed `width`/`height` (no layout shift) and loads with high priority; the gallery thumbnails are 128×192 and load lazily.
 
 ## Tests
 
@@ -116,8 +216,8 @@ Tests use Jest (required by the challenge). Both packages measure **all source f
 
 | Package | Tests | Statements | Branches | Functions | Lines |
 |---|---|---|---|---|---|
-| Backend | 106 | 100% | 92.57% | 100% | 100% |
-| Frontend | 83 | 99.63% | 93.93% | 100% | 100% |
+| Backend | 109 | 100% | 92.4% | 100% | 100% |
+| Frontend | 86 | 99.65% | 94.08% | 100% | 100% |
 
 - **Backend:** unit tests with in-memory fakes for every service (sales, payments settlement and polling, inventory expiry, products, customers, deliveries), the payment-provider adapter (mocked `fetch`: approved, declined, pending, provider errors), the controllers (including `Result` to HTTP mapping), the DTO validation and the HTTP exception filter. Excluded from the measurement: `main.ts`, `*.module.ts` and `database/**` (entities, migrations, data source, seed). They hold no logic; the e2e suite and the deployed app exercise them.
 - **Frontend:** React Testing Library tests for each screen of the flow, run against the whole app and a real Redux store (resumed at any checkout step) with only the network mocked. They cover:
