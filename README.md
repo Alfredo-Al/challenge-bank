@@ -143,11 +143,12 @@ Deployed URLs:
 
 ### How to deploy
 
-Production is deployed by hand with the AWS CLI; there is no CI/CD pipeline. The pieces are:
+Production is released by merging into the `production` branch: a GitHub Actions workflow runs both test suites and, if they pass, deploys the API and then the SPA. The pieces are:
 
 | Piece | Defined in | What it does |
 |---|---|---|
-| Infrastructure | [infra/template.yaml](infra/template.yaml) | CloudFormation: S3, CloudFront, EC2, security group, IAM role, usage budget |
+| Infrastructure | [infra/template.yaml](infra/template.yaml) | CloudFormation: S3, CloudFront, EC2, security group, IAM roles (instance and GitHub deploy), usage budget |
+| Pipeline | [.github/workflows/deploy.yml](.github/workflows/deploy.yml) | On push to `production`: tests with coverage threshold, then the two release scripts with short-lived AWS credentials (OIDC); no AWS keys stored in GitHub |
 | API + PostgreSQL | [docker-compose.prod.yml](docker-compose.prod.yml), [backend/Dockerfile](backend/Dockerfile) | Containers on the EC2 host. On start, the entrypoint runs the migrations and the idempotent seed, then the API |
 | API release | [scripts/deploy-backend.sh](scripts/deploy-backend.sh) | Through SSM: checks out the branch on the instance (`git fetch` + `git checkout -B`), `docker compose up -d --build`, waits for `/health` |
 | Frontend release | [scripts/deploy-frontend.sh](scripts/deploy-frontend.sh) | Builds the SPA, syncs it to S3 (hashed assets cached forever, `index.html` always revalidated) and invalidates CloudFront |
@@ -156,16 +157,16 @@ Production is deployed by hand with the AWS CLI; there is no CI/CD pipeline. The
 
 **First deployment** (full commands in [infra/README.md](infra/README.md)):
 
-1. **Create the stack.** `aws cloudformation deploy` with `infra/template.yaml`. Parameters: the CloudFront prefix list id, a random `OriginSecret` (≥ 32 chars), the repository URL and branch, the sandbox API origin (allowed in the CSP) and, optionally, an alert e-mail. CloudFront takes 5–10 minutes. The stack outputs the app URL, bucket, distribution id and instance id.
+1. **Create the stack.** `aws cloudformation deploy` with `infra/template.yaml`. Parameters: the CloudFront prefix list id, a random `OriginSecret` (≥ 32 chars), the repository URL, the GitHub `owner/repo` allowed to deploy, the sandbox API origin (allowed in the CSP) and, optionally, an alert e-mail. CloudFront takes 5–10 minutes. The stack outputs the app URL, bucket, distribution id, instance id and the deploy role ARN.
 2. **Create the server `.env`.** Open an SSM session on the instance and write `/opt/app/backend/.env` with `POSTGRES_PASSWORD`, the sandbox `PAYMENT_*` variables, `FRONTEND_ORIGIN` (the CloudFront URL) and `ORIGIN_SECRET` (same value as the stack parameter). Secrets live only on the server; they never go through git. The API refuses to start if one is missing.
-3. **Deploy the API.** `BRANCH=master ./scripts/deploy-backend.sh`. The first build takes several minutes on a t3.micro.
-4. **Deploy the frontend.** Export `VITE_PAYMENT_API_BASE_URL` and `VITE_PAYMENT_PUBLIC_KEY` (public sandbox key only, never the private one) and run `./scripts/deploy-frontend.sh`.
+3. **Configure the pipeline.** In the GitHub repository (Settings → Secrets and variables → Actions → Variables) add `AWS_REGION`, `AWS_DEPLOY_ROLE_ARN` (stack output), `VITE_PAYMENT_API_BASE_URL` and `VITE_PAYMENT_PUBLIC_KEY` (public sandbox key only, never the private one). None of them is a secret.
+4. **Release.** Merge `master` into `production` (or push to it). The first API build takes several minutes on a t3.micro. The workflow can also be rerun from the Actions tab.
 5. **Verify.** `curl $APP/api/v1/products` returns the seeded product, `$APP` carries the security headers, and port 80 of the instance is unreachable directly (see the checks in [infra/README.md](infra/README.md#verify)).
 
 **Later releases:**
 
-- Backend change: push the branch, then `BRANCH=<branch> ./scripts/deploy-backend.sh`.
-- Frontend change: `./scripts/deploy-frontend.sh` (same exported variables).
+- Code change: merge it into `master`, then open a pull request from `master` to `production`. Merging it deploys; one release runs at a time and a failing test stops it before anything is touched.
+- Manual release (e.g. pipeline unavailable): with AWS CLI credentials, `./scripts/deploy-backend.sh` (deploys `production` by default; `BRANCH=<branch>` for another) and `./scripts/deploy-frontend.sh` with the two `VITE_PAYMENT_*` variables exported.
 - Infrastructure change: rerun step 1 with the same parameters.
 - Database schema change: add a TypeORM migration; it runs automatically when the API container starts.
 
