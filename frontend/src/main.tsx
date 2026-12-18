@@ -5,6 +5,7 @@ import { App } from "./App";
 import { makePersistentStore } from "./store";
 import "./styles.css";
 import "./quantity.css";
+import "./storefront.css";
 
 const root = document.getElementById("root");
 if (!root) throw new Error("Missing #root element");

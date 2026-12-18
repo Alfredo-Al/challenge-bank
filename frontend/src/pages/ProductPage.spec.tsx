@@ -18,7 +18,7 @@ describe("ProductPage", () => {
     expect(screen.getByText("Cargando producto…")).toBeInTheDocument();
     expect(await screen.findByRole("heading", { name: "Botella térmica" })).toBeInTheDocument();
     expect(screen.getByText("Acero inoxidable, 750 ml")).toBeInTheDocument();
-    expect(screen.getByText(/89\.900/)).toBeInTheDocument();
+    expect(screen.getAllByText(/89\.900/)).toHaveLength(2); // unit price and subtotal for 1 unit
     expect(screen.getByText("10 unidades disponibles")).toBeInTheDocument();
     expect(getSpy).toHaveBeenCalledWith("/products");
   });
@@ -32,6 +32,33 @@ describe("ProductPage", () => {
     expect(quantity).toHaveTextContent("1");
     for (let i = 0; i < 3; i += 1) await user.click(screen.getByRole("button", { name: "Aumentar cantidad" }));
     expect(quantity).toHaveTextContent("2");
+  });
+
+  it("disables the quantity buttons at the limits and updates the subtotal", async () => {
+    getSpy.mockResolvedValue(response([{ ...bottle, stockAvailable: 2 }]));
+    const { user } = renderApp();
+    const decrease = await screen.findByRole("button", { name: "Disminuir cantidad" });
+    const increase = screen.getByRole("button", { name: "Aumentar cantidad" });
+
+    expect(decrease).toBeDisabled();
+    await user.click(increase);
+    expect(increase).toBeDisabled();
+    expect(decrease).toBeEnabled();
+    expect(screen.getByText("Subtotal").nextElementSibling).toHaveTextContent(/179\.800/);
+    await user.click(decrease);
+    expect(screen.getByText("Subtotal").nextElementSibling).toHaveTextContent(/89\.900/);
+  });
+
+  it("shows a sold-out state when there is no stock", async () => {
+    getSpy.mockResolvedValue(response([{ ...bottle, stockAvailable: 0 }]));
+    renderApp();
+    expect(await screen.findByText("Agotado")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Aumentar cantidad" })).toBeDisabled();
+  });
+
+  it("tells the user that payments run in a test environment", async () => {
+    renderApp();
+    expect(await screen.findByText(/no se realizan cobros reales/)).toBeInTheDocument();
   });
 
   it("browses the product gallery with the arrows and the dots", async () => {

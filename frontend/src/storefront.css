@@ -1,0 +1,399 @@
+/* Storefront (product page) layout and components. Brand tokens, typography,
+   buttons, focus and reduced-motion rules are global, in styles.css. */
+
+.storefront {
+  --tap: 44px;
+  display: grid;
+  gap: var(--space-5);
+}
+
+/* ---------- Gallery ---------- */
+
+.storefront .product-gallery {
+  display: grid;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.storefront .product-image {
+  position: relative;
+  overflow: hidden;
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  aspect-ratio: 1 / 1;
+  max-height: 40vh;
+  width: 100%;
+}
+
+.storefront .product-image img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  animation: storefront-fade var(--ease);
+}
+
+.storefront .gallery-arrow {
+  position: absolute;
+  top: 50%;
+  display: grid;
+  place-items: center;
+  width: var(--tap);
+  height: var(--tap);
+  padding: 0 0 3px;
+  border: 1px solid var(--color-line);
+  border-radius: 50%;
+  background: #f7f6f2e6;
+  color: var(--color-text);
+  font-size: 26px;
+  line-height: 1;
+  cursor: pointer;
+  transform: translateY(-50%);
+  transition: background-color var(--ease), border-color var(--ease);
+}
+.storefront .gallery-arrow:hover {
+  background: var(--color-bg);
+  border-color: var(--color-primary);
+}
+.storefront .gallery-prev { left: var(--space-3); }
+.storefront .gallery-next { right: var(--space-3); }
+
+/* Mobile: the thumbnail buttons render as discreet dots with full-size tap targets. */
+.storefront .gallery-dots {
+  display: flex;
+  justify-content: center;
+}
+.storefront .gallery-dot {
+  display: grid;
+  place-items: center;
+  width: var(--tap);
+  height: 28px;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+.storefront .gallery-dot::after {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: 3px;
+  background: #20252040;
+  transition: width var(--ease), background-color var(--ease);
+}
+.storefront .gallery-dot.active::after {
+  width: 18px;
+  background: var(--color-primary);
+}
+.storefront .gallery-dot img {
+  display: none;
+}
+
+/* ---------- Product information ---------- */
+
+.storefront .product-info {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.storefront .headline {
+  margin: 0;
+  color: var(--color-primary);
+  font-size: clamp(26px, 6vw, 40px);
+  font-weight: 700;
+  letter-spacing: -0.03em;
+  line-height: 1.1;
+}
+
+.storefront h1 {
+  margin: var(--space-2) 0 0;
+  font-size: 17px;
+  font-weight: 500;
+  line-height: 1.4;
+  color: var(--color-text);
+}
+
+.storefront .price {
+  display: block;
+  margin-top: var(--space-4);
+  font-size: 24px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  font-variant-numeric: tabular-nums;
+}
+
+.storefront .stock {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: var(--space-2) 0 0;
+  font-size: 14px;
+  font-weight: 500;
+}
+.storefront .stock-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--color-success);
+  box-shadow: 0 0 0 3px var(--color-accent);
+}
+.storefront .sold-out {
+  color: var(--color-muted);
+}
+.storefront .sold-out .stock-dot {
+  background: transparent;
+  border: 1.5px solid var(--color-muted);
+  box-shadow: none;
+}
+
+.storefront .description {
+  margin: var(--space-4) 0 0;
+  max-width: 46ch;
+  color: var(--color-muted);
+  font-size: 15px;
+  line-height: 1.6;
+}
+
+.storefront .features {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-5);
+  margin: var(--space-5) 0 0;
+  padding: var(--space-4) 0;
+  border-block: 1px solid var(--color-line);
+  list-style: none;
+  font-size: 13px;
+  color: var(--color-text);
+}
+.storefront .features li {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+.storefront .features .icon {
+  color: var(--color-primary);
+}
+
+.storefront .icon {
+  flex: none;
+}
+
+/* ---------- Purchase: quantity, subtotal, pay ---------- */
+
+.storefront .quantity-row {
+  display: grid;
+  justify-items: start;
+  gap: var(--space-2);
+  margin-top: var(--space-5);
+}
+.storefront .quantity-row label {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--color-muted);
+}
+
+.storefront .quantity {
+  display: inline-flex;
+  align-items: center;
+  border: 1px solid var(--color-field);
+  border-radius: var(--radius-sm);
+  background: var(--color-bg);
+}
+.storefront .quantity button {
+  display: grid;
+  place-items: center;
+  width: var(--tap);
+  height: var(--tap);
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--color-primary);
+  font: inherit;
+  font-size: 20px;
+  cursor: pointer;
+  transition: background-color var(--ease), color var(--ease), transform 120ms ease;
+}
+.storefront .quantity button:hover:not(:disabled) {
+  background: var(--color-accent);
+}
+.storefront .quantity button:active:not(:disabled) {
+  transform: scale(0.92);
+}
+.storefront .quantity button:disabled {
+  color: #20252059;
+  cursor: not-allowed;
+}
+.storefront .quantity output {
+  min-width: 32px;
+  text-align: center;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.storefront .purchase {
+  display: grid;
+  gap: var(--space-3);
+  margin-top: var(--space-5);
+}
+
+.storefront .subtotal {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  margin: 0;
+}
+.storefront .subtotal span {
+  font-size: 14px;
+  color: var(--color-muted);
+}
+.storefront .subtotal strong {
+  display: inline-block;
+  font-size: 20px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  animation: storefront-bump var(--ease);
+}
+
+.storefront .secure-note {
+  margin: var(--space-3) 0 0;
+  color: var(--color-muted);
+  font-size: 12px;
+  line-height: 1.5;
+  text-align: center;
+}
+.storefront .secure-note .icon {
+  width: 14px;
+  height: 14px;
+  margin-right: 6px;
+  vertical-align: -2px;
+}
+
+/* Mobile: subtotal + pay button stick to the bottom of the viewport while the
+   product is in view. It is the same button and handler, only positioned. */
+@media (max-width: 759px) {
+  .storefront .purchase {
+    position: sticky;
+    bottom: 0;
+    z-index: 5; /* below .modal-backdrop (10) */
+    margin-inline: -20px;
+    padding: var(--space-3) 20px calc(var(--space-3) + env(safe-area-inset-bottom));
+    gap: var(--space-2);
+    border-top: 1px solid var(--color-line);
+    background: var(--color-bg);
+  }
+  .page:has(> .storefront) {
+    padding-top: var(--space-4);
+  }
+}
+
+/* ---------- Desktop ---------- */
+
+@media (min-width: 760px) {
+  .storefront {
+    grid-template-columns: minmax(0, 1.1fr) minmax(0, 0.9fr);
+    gap: clamp(var(--space-6), 6vw, 88px);
+    align-items: start;
+  }
+  .storefront .product-gallery {
+    position: sticky;
+    top: var(--space-5);
+  }
+  .storefront .product-image {
+    aspect-ratio: 4 / 5;
+    max-height: none;
+  }
+  .storefront .product-info {
+    padding-top: var(--space-5);
+  }
+  .storefront .gallery-dots {
+    justify-content: flex-start;
+    gap: var(--space-2);
+  }
+  .storefront .gallery-dot {
+    width: 64px;
+    height: 80px;
+    overflow: hidden;
+    border: 1px solid transparent;
+    border-radius: var(--radius-sm);
+    background: var(--color-surface);
+    opacity: 0.6;
+    transition: opacity var(--ease), border-color var(--ease);
+  }
+  .storefront .gallery-dot:hover {
+    opacity: 1;
+  }
+  .storefront .gallery-dot.active {
+    opacity: 1;
+    border-color: var(--color-primary);
+  }
+  .storefront .gallery-dot::after {
+    display: none;
+  }
+  .storefront .gallery-dot img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+  .storefront .headline {
+    font-size: 44px;
+  }
+  .storefront .price {
+    font-size: 28px;
+  }
+}
+
+/* ---------- Loading skeleton ---------- */
+
+.storefront .skeleton {
+  border-radius: var(--radius-sm);
+  background: linear-gradient(90deg, var(--color-surface) 25%, #f1ece4 50%, var(--color-surface) 75%) 0 0 / 200% 100%;
+  animation: storefront-shimmer 1.4s linear infinite;
+}
+.storefront .skeleton-image {
+  aspect-ratio: 1 / 1;
+  max-height: 40vh;
+  border-radius: var(--radius-md);
+}
+.storefront .skeleton-line {
+  width: 40%;
+  height: 12px;
+  margin-bottom: var(--space-4);
+}
+.storefront .skeleton-title {
+  width: 85%;
+  height: 40px;
+  margin-bottom: var(--space-4);
+}
+.storefront .skeleton-block {
+  height: 52px;
+  margin-top: var(--space-5);
+}
+@media (min-width: 760px) {
+  .storefront .skeleton-image {
+    aspect-ratio: 4 / 5;
+    max-height: none;
+  }
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+@keyframes storefront-fade {
+  from { opacity: 0; }
+}
+@keyframes storefront-bump {
+  from { opacity: 0.4; transform: translateY(2px); }
+}
+@keyframes storefront-shimmer {
+  to { background-position: -200% 0; }
+}
+
