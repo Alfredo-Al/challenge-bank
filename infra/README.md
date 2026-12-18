@@ -17,7 +17,7 @@ The template sets `CPUCredits: standard` so the instance never buys extra CPU cr
 
 ## Prerequisites
 - AWS CLI v2 configured for the **personal** Free-plan account (`aws sts get-caller-identity` shows it). Use a region your account allows; this deployment runs in `us-east-2` (`export AWS_REGION=us-east-2`), CloudFront is global.
-- The Session Manager plugin for the AWS CLI (only for step 4).
+- The Session Manager plugin for the AWS CLI (only for step 2).
 - The branch you deploy is pushed to the public GitHub repository (the instance clones it).
 
 ## 1. Create the stack

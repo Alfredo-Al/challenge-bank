@@ -14,7 +14,7 @@ INSTANCE_ID="$(aws cloudformation describe-stacks --stack-name "$STACK" \
 read -r -d '' SCRIPT <<EOF || true
 set -euo pipefail
 cd /opt/app
-test -f backend/.env || { echo 'backend/.env is missing on the server: create it first (infra/README.md, step 4)'; exit 1; }
+test -f backend/.env || { echo 'backend/.env is missing on the server: create it first (infra/README.md, step 2)'; exit 1; }
 git fetch --prune origin
 git checkout -B "$BRANCH" "origin/$BRANCH"
 docker compose --env-file backend/.env -f docker-compose.prod.yml up -d --build --remove-orphans
