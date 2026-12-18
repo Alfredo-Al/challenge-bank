@@ -35,7 +35,7 @@ aws cloudformation deploy \
     CloudFrontPrefixListId="$PREFIX_LIST" \
     OriginSecret="$ORIGIN_SECRET" \
     RepoUrl=https://github.com/<user>/<repo>.git \
-    RepoBranch=master \
+    GitHubRepo=<user>/<repo> \
     PaymentApiOrigin=https://<sandbox-api-host> \
     AlertEmail=<your-email>
 ```
@@ -64,19 +64,29 @@ exit; exit
 ```
 The API refuses to start if any of these is missing (Joi validation in `backend/src/app.module.ts`).
 
-## 3. Deploy the API
-```bash
-BRANCH=master ./scripts/deploy-backend.sh
-```
-It runs `git pull` + `docker compose -f docker-compose.prod.yml up -d --build` on the instance through SSM. The container
-runs the migrations and the (idempotent) seed before starting. The first build takes several minutes on a t3.micro.
+## 3. Configure the GitHub pipeline
+Repository → Settings → Secrets and variables → Actions → **Variables** (none of them is secret):
 
-## 4. Deploy the frontend
-```bash
-export VITE_PAYMENT_API_BASE_URL=<sandbox base URL, ends in /v1>
-export VITE_PAYMENT_PUBLIC_KEY=<public sandbox key>       # public by design; never the private key
-./scripts/deploy-frontend.sh
-```
+| Variable | Value |
+|---|---|
+| `AWS_REGION` | `us-east-2` |
+| `AWS_DEPLOY_ROLE_ARN` | stack output `DeployRoleArn` |
+| `VITE_PAYMENT_API_BASE_URL` | sandbox base URL, ends in `/v1` |
+| `VITE_PAYMENT_PUBLIC_KEY` | public sandbox key (never the private one) |
+
+The role trusts only GitHub's OIDC tokens for pushes to `DeployBranch` (default `production`) of `GitHubRepo`, and
+can only read the stack outputs, run commands on the API instance, publish to the bucket and invalidate the distribution.
+
+## 4. Release
+Merge into `production` (pull request from `master`). [.github/workflows/deploy.yml](../.github/workflows/deploy.yml)
+runs both test suites, then:
+1. `scripts/deploy-backend.sh`: through SSM, checks out `production` on the instance and runs
+   `docker compose -f docker-compose.prod.yml up -d --build`. The container runs the migrations and the (idempotent)
+   seed before starting. The first build takes several minutes on a t3.micro.
+2. `scripts/deploy-frontend.sh`: builds the SPA, syncs it to S3 and invalidates CloudFront.
+
+Both scripts also work by hand with AWS CLI credentials (`BRANCH=<branch>` to deploy another branch; export the two
+`VITE_PAYMENT_*` variables for the frontend).
 
 ## Verify
 ```bash
@@ -90,7 +100,7 @@ curl -s -m 5 http://<instance-public-dns>/api/v1/products || echo "blocked (expe
 Then open `$APP` on a phone, buy with a sandbox test card, and scan `$APP` on https://observatory.mozilla.org.
 
 ## Update / tear down
-- Code changes: rerun step 3 and/or 4.
+- Code changes: merge into `production` (step 4).
 - Infrastructure changes: rerun step 1 (same parameters).
 - Do not stop the instance: its public DNS (the CloudFront origin) changes on stop/start. If it happens, rerun step 1.
 - Remove everything: `aws s3 rm s3://<BucketName> --recursive && aws cloudformation delete-stack --stack-name checkout-store`.

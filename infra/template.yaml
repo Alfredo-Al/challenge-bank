@@ -18,7 +18,16 @@ Parameters:
     Description: Public HTTPS git URL of this repository, cloned onto the instance.
   RepoBranch:
     Type: String
-    Default: master
+    Default: production
+    Description: Branch cloned on first boot. Releases check out the deployed branch themselves.
+  GitHubRepo:
+    Type: String
+    Description: owner/name of the GitHub repository whose Actions workflow deploys (pushes to DeployBranch only).
+    AllowedPattern: "[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+"
+  DeployBranch:
+    Type: String
+    Default: production
+    AllowedPattern: "[A-Za-z0-9._/-]+"
   PaymentApiOrigin:
     Type: String
     Description: Scheme + host of the payment sandbox API the browser calls to tokenize cards (allowed in the CSP connect-src), e.g. https://sandbox.example.com
@@ -212,6 +221,61 @@ Resources:
     Properties:
       Roles: [!Ref ApiInstanceRole]
 
+  # ---------- Continuous deployment (GitHub Actions, short-lived OIDC credentials) ----------
+  GitHubOidcProvider:
+    Type: AWS::IAM::OIDCProvider
+    Properties:
+      Url: https://token.actions.githubusercontent.com
+      ClientIdList: [sts.amazonaws.com]
+      ThumbprintList: [6938fd4d98bab03faadb97b34396831e3780aea1]
+
+  DeployRole:
+    Type: AWS::IAM::Role
+    Properties:
+      Description: Assumed by the GitHub Actions deploy workflow, only for pushes to the deploy branch.
+      MaxSessionDuration: 3600
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal: { Federated: !Ref GitHubOidcProvider }
+            Action: sts:AssumeRoleWithWebIdentity
+            Condition:
+              StringEquals:
+                token.actions.githubusercontent.com:aud: sts.amazonaws.com
+                token.actions.githubusercontent.com:sub: !Sub "repo:${GitHubRepo}:ref:refs/heads/${DeployBranch}"
+      Policies:
+        - PolicyName: deploy
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Sid: ReadStackOutputs
+                Effect: Allow
+                Action: cloudformation:DescribeStacks
+                Resource: !Ref AWS::StackId
+              - Sid: RunReleaseOnApiInstance
+                Effect: Allow
+                Action: ssm:SendCommand
+                Resource:
+                  - !Sub "arn:${AWS::Partition}:ec2:${AWS::Region}:${AWS::AccountId}:instance/${ApiInstance}"
+                  - !Sub "arn:${AWS::Partition}:ssm:${AWS::Region}::document/AWS-RunShellScript"
+              - Sid: ReadReleaseResult
+                Effect: Allow
+                Action: ssm:GetCommandInvocation
+                Resource: "*"
+              - Sid: PublishSite
+                Effect: Allow
+                Action: s3:ListBucket
+                Resource: !GetAtt AssetsBucket.Arn
+              - Sid: PublishSiteObjects
+                Effect: Allow
+                Action: [s3:PutObject, s3:DeleteObject]
+                Resource: !Sub "${AssetsBucket.Arn}/*"
+              - Sid: InvalidateCdn
+                Effect: Allow
+                Action: cloudfront:CreateInvalidation
+                Resource: !Sub "arn:${AWS::Partition}:cloudfront::${AWS::AccountId}:distribution/${Distribution}"
+
   ApiInstance:
     Type: AWS::EC2::Instance
     Properties:
@@ -274,3 +338,6 @@ Outputs:
     Value: !Ref Distribution
   InstanceId:
     Value: !Ref ApiInstance
+  DeployRoleArn:
+    Description: Set it as the AWS_DEPLOY_ROLE_ARN variable of the GitHub repository.
+    Value: !GetAtt DeployRole.Arn
