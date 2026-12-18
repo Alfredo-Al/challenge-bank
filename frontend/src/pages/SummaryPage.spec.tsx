@@ -1,5 +1,6 @@
 import { jest } from "@jest/globals";
 import { screen } from "@testing-library/react";
+import type { AxiosResponse } from "axios";
 import { MESSAGES } from "../features/checkout/checkoutSlice";
 import { api } from "../services/api";
 import { atSummary, bottle, money, renderApp, response, saleSummary } from "../test-utils";
@@ -34,6 +35,18 @@ describe("SummaryPage", () => {
 
     expect(await screen.findByRole("heading", { name: "Pago aprobado" })).toBeInTheDocument();
     expect(post).toHaveBeenCalledTimes(1);
+  });
+
+  it("shows that the payment is being processed until the service answers", async () => {
+    let answer: (value: AxiosResponse) => void = () => undefined;
+    jest.spyOn(api, "post").mockReturnValue(new Promise((resolve) => (answer = resolve)));
+    const { user } = renderApp(atSummary);
+
+    await user.click(screen.getByRole("button", { name: "Confirmar compra" }));
+    expect(screen.getByRole("button", { name: "Procesando…" })).toBeDisabled();
+
+    answer(response({ saleStatus: "APPROVED" }));
+    expect(await screen.findByRole("heading", { name: "Pago aprobado" })).toBeInTheDocument();
   });
 
   it("keeps the summary with a retryable error when the payment cannot be processed", async () => {

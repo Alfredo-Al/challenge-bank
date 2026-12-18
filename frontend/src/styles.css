@@ -362,6 +362,29 @@ h1 {
   background: var(--color-warning-bg);
   color: var(--color-warning);
 }
+.receipt-processing .result-icon {
+  color: var(--color-primary);
+}
+.spinner {
+  display: inline-block;
+  flex: none;
+  width: 1em;
+  height: 1em;
+  border: 2px solid currentColor;
+  border-right-color: transparent;
+  border-radius: 50%;
+  animation: spin 700ms linear infinite;
+}
+.result-icon .spinner {
+  width: 28px;
+  height: 28px;
+  border-width: 3px;
+}
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
 .receipt-amount {
   display: grid;
   gap: 8px;
@@ -425,5 +448,9 @@ h1 {
   *::after {
     animation: none !important;
     transition: none !important;
+  }
+  /* A loading spinner is essential motion: slow it down instead of freezing it. */
+  .spinner {
+    animation: spin 1.6s linear infinite !important;
   }
 }

@@ -8,12 +8,25 @@ import { formatCop } from "./format";
 export const MAX_CHECKS = 12;
 export const checkDelay = (attempt: number) => (attempt === 0 ? 0 : Math.min(1000 * 2 ** attempt, 15000));
 
-const COPY: Record<SaleStatus, { title: string; message: string; tone: "approved" | "declined" | "pending"; icon: string }> = {
+interface ReceiptCopy {
+  title: string;
+  message: string;
+  tone: "approved" | "declined" | "pending" | "processing";
+}
+
+const COPY: Record<SaleStatus, ReceiptCopy & { icon: string }> = {
   APPROVED: { title: "Pago aprobado", message: "Tu compra fue procesada correctamente. Prepararemos tu envío.", tone: "approved", icon: "✓" },
   DECLINED: { title: "Pago rechazado", message: "Tu banco no aprobó el pago. No se realizó ningún cobro.", tone: "declined", icon: "!" },
   CANCELLED: { title: "Pago no completado", message: "El proveedor de pagos reportó un error. Puedes intentarlo de nuevo.", tone: "declined", icon: "!" },
   EXPIRED: { title: "Reserva vencida", message: "El tiempo para pagar terminó y liberamos las unidades. No se realizó ningún cobro.", tone: "declined", icon: "!" },
   PENDING: { title: "Pago pendiente", message: "Estamos confirmando tu pago con el banco.", tone: "pending", icon: "…" },
+};
+
+/** Shown while the status is still being checked; once the checks run out, the PENDING copy takes over. */
+const PROCESSING: ReceiptCopy = {
+  title: "Procesando tu pago",
+  message: "Estamos esperando la respuesta del banco. Esto puede tardar unos segundos.",
+  tone: "processing",
 };
 
 /** Step 4: final status of the transaction, then back to the product with refreshed stock. */
@@ -32,13 +45,13 @@ export function ResultPage() {
     return () => window.clearTimeout(timer);
   }, [waiting, checks, sale, dispatch]);
 
-  const copy = COPY[current];
+  const copy = waiting ? PROCESSING : COPY[current];
   return (
     <section className="narrow receipt-page">
-      <div className={`receipt receipt-${copy.tone}`}>
+      <div className={`receipt receipt-${copy.tone}`} aria-busy={waiting}>
         <div className="receipt-header" role="status">
           <div className="result-icon" aria-hidden="true">
-            {copy.icon}
+            {waiting ? <span className="spinner" /> : COPY[current].icon}
           </div>
           <p className="eyebrow">Comprobante de pago</p>
           <h1>{copy.title}</h1>

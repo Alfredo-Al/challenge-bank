@@ -7,6 +7,7 @@ import { checkDelay, MAX_CHECKS } from "./ResultPage";
 let statuses: string[];
 let getSpy: jest.SpiedFunction<typeof api.get>;
 const statusCalls = () => getSpy.mock.calls.filter(([url]) => url !== "/products").length;
+const receipt = () => screen.getByRole("status").closest("[aria-busy]");
 
 beforeEach(() => {
   statuses = [];
@@ -42,12 +43,17 @@ describe("ResultPage", () => {
     expect(screen.getByRole("heading", { name: title })).toBeInTheDocument();
   });
 
-  it("keeps checking a pending payment until the provider decides", async () => {
+  it("shows the receipt as processing while it keeps checking, until the provider decides", async () => {
     statuses = ["PENDING", "APPROVED"];
     renderApp(atResult("PENDING"));
 
-    expect(screen.getByRole("heading", { name: "Pago pendiente" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Procesando tu pago" })).toBeInTheDocument();
+    expect(receipt()).toHaveAttribute("aria-busy", "true");
+    expect(screen.getByText(money("194.800"))).toBeInTheDocument();
+    expect(screen.getByText(saleSummary.saleId)).toBeInTheDocument();
+
     expect(await screen.findByRole("heading", { name: "Pago aprobado" }, { timeout: 4000 })).toBeInTheDocument();
+    expect(receipt()).toHaveAttribute("aria-busy", "false");
     expect(statusCalls()).toBe(2);
   });
 
@@ -59,9 +65,12 @@ describe("ResultPage", () => {
     for (let check = 0; check <= MAX_CHECKS; check += 1) await act(() => jest.advanceTimersByTimeAsync(checkDelay(MAX_CHECKS)));
     expect(statusCalls()).toBe(MAX_CHECKS);
     expect(store.getState().checkout.status).toBe("PENDING");
+    expect(screen.getByRole("heading", { name: "Pago pendiente" })).toBeInTheDocument();
+    expect(receipt()).toHaveAttribute("aria-busy", "false");
 
     statuses = ["APPROVED"];
     act(() => screen.getByRole("button", { name: /Consultar de nuevo/ }).click());
+    expect(screen.getByRole("heading", { name: "Procesando tu pago" })).toBeInTheDocument();
     await act(() => jest.advanceTimersByTimeAsync(0));
     expect(screen.getByRole("heading", { name: "Pago aprobado" })).toBeInTheDocument();
   });

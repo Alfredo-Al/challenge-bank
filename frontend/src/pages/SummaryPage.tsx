@@ -55,7 +55,14 @@ export function SummaryPage() {
           )}
           {payment ? (
             <button className="primary" disabled={submitting} onClick={() => void dispatch(confirmPayment())}>
-              {submitting ? "Procesando…" : "Confirmar compra"}
+              {submitting ? (
+                <>
+                  <span className="spinner" aria-hidden="true" />
+                  Procesando…
+                </>
+              ) : (
+                "Confirmar compra"
+              )}
             </button>
           ) : (
             <>
