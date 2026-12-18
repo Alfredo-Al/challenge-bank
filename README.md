@@ -111,4 +111,15 @@ The coverage scope excludes framework composition, ORM entity declarations, data
 
 ## Cloud deployment
 
-The intended simple deployment is one AWS Free Tier EC2 instance running the existing Docker Compose stack, with HTTPS reverse proxy and environment variables supplied outside Git. PostgreSQL can remain in the Compose stack for the challenge deployment; no additional AWS services are required.
+The app runs on AWS (Free plan), defined as code in [infra/template.yaml](infra/template.yaml) (CloudFormation):
+
+- **Frontend:** private S3 bucket behind CloudFront, served over HTTPS with security headers (CSP, HSTS, nosniff, frame-deny).
+- **API:** NestJS + PostgreSQL in Docker Compose on one EC2 t3.micro. CloudFront routes `/api/*` to it, so the app and the API share one HTTPS origin (no CORS). The instance accepts traffic only from CloudFront's origin-facing IPs with a shared secret header, and has no SSH port (it's administered through SSM).
+
+Deployed URLs:
+
+- App: https://d3dx8hccq8m778.cloudfront.net
+- Swagger (public): https://d3dx8hccq8m778.cloudfront.net/api/docs
+- Security headers: Mozilla Observatory grade **A+** (125/100, 12/12 tests passed). See the [report](https://developer.mozilla.org/en-US/observatory/analyze?host=d3dx8hccq8m778.cloudfront.net).
+
+Step-by-step instructions: [infra/README.md](infra/README.md).

@@ -1,0 +1,44 @@
+# Production stack for the single EC2 host (see infra/README.md).
+# Run with: docker compose --env-file backend/.env -f docker-compose.prod.yml up -d --build
+name: checkout-store
+
+x-logging: &logging
+  driver: json-file
+  options: { max-size: "10m", max-file: "3" }
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: checkout_store
+      POSTGRES_USER: checkout
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in backend/.env}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    mem_limit: 256m
+    logging: *logging
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U checkout -d checkout_store"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  api:
+    build: ./backend
+    restart: unless-stopped
+    env_file: ${API_ENV_FILE:-./backend/.env}
+    environment:
+      NODE_ENV: production
+      PORT: 3001
+      DATABASE_URL: postgres://checkout:${POSTGRES_PASSWORD}@postgres:5432/checkout_store
+    ports:
+      - "${API_PORT:-80}:3001"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    mem_limit: 512m
+    logging: *logging
+
+volumes:
+  pgdata:

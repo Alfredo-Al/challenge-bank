@@ -5,7 +5,7 @@ import { BusinessParameter, Customer, Delivery, InventoryReservation, PaymentTra
 
 export const AppDataSource = new DataSource({
   type: 'postgres',
-  url: process.env.DATABASE_URL ?? 'postgres://postgres:postgres@localhost:5432/wompi_challenge',
+  url: process.env.DATABASE_URL ?? 'postgres://postgres:postgres@localhost:5433/checkout_store',
   entities: [BusinessParameter, Customer, Delivery, InventoryReservation, PaymentTransaction, Product, Sale, SaleItem],
   migrations: ['dist/database/migrations/*.js'],
   synchronize: false,
