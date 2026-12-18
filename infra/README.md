@@ -25,7 +25,7 @@ The template sets `CPUCredits: standard` so the instance never buys extra CPU cr
 PREFIX_LIST=$(aws ec2 describe-managed-prefix-lists \
   --filters Name=prefix-list-name,Values=com.amazonaws.global.cloudfront.origin-facing \
   --query 'PrefixLists[0].PrefixListId' --output text)
-ORIGIN_SECRET=$(openssl rand -hex 24)   # keep it: it also goes into the server .env (step 4)
+ORIGIN_SECRET=$(openssl rand -hex 24)   # keep it: it also goes into the server .env (step 2)
 
 aws cloudformation deploy \
   --stack-name checkout-store \

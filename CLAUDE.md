@@ -22,7 +22,7 @@ no junior shortcuts. Follow existing patterns in the repo. See `.claude/rules/en
 
 ## Commands
 - Backend: `cd backend && npm run start:dev | test | test:cov | lint`
-- Frontend: `cd frontend && npm run dev | test | test:cov | lint | build`
+- Frontend: `cd frontend && npm run dev | test | test:cov | build`
 
 ## Hard rules
 - Payments run ONLY against the sandbox environment.
