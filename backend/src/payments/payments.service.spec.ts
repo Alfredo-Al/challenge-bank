@@ -176,3 +176,11 @@ describe('PaymentsService.pollPendingPayments', () => {
     await expect(orphan.service.pollPendingPayments()).resolves.toBeUndefined();
   });
 });
+
+describe('PaymentsService.getAcceptance', () => {
+  it('returns the acceptance tokens from the gateway', async () => {
+    const { service, gateway } = setup();
+    gateway.getAcceptance.mockResolvedValue({ acceptanceToken: 'acc', personalDataAuthToken: 'pda' });
+    await expect(service.getAcceptance()).resolves.toEqual({ acceptanceToken: 'acc', personalDataAuthToken: 'pda' });
+  });
+});
