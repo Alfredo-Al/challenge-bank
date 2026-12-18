@@ -17,13 +17,20 @@ import Joi from 'joi';
     ConfigModule.forRoot({
       isGlobal: true,
       validate: (config: Record<string, unknown>) => {
+        // In production every secret and URL must be present (fail fast); locally they may be blank.
+        const isProduction = config.NODE_ENV === 'production';
+        const requiredInProduction = (schema: Joi.StringSchema) => (isProduction ? schema.required() : schema.allow('').optional());
+        const databaseUrl = Joi.string().uri({ scheme: ['postgres', 'postgresql'] });
         const { error, value } = Joi.object({
+          NODE_ENV: Joi.string().valid('development', 'production', 'test').default('development'),
           PORT: Joi.number().port().default(3001),
-          DATABASE_URL: Joi.string().uri({ scheme: ['postgres', 'postgresql'] }).default('postgres://postgres:postgres@localhost:5433/wompi_challenge'),
-          PAYMENT_API_BASE_URL: Joi.string().uri().default('https://api-sandbox.co.uat.wompi.dev/v1'),
-          PAYMENT_PUBLIC_KEY: Joi.string().allow('').optional(),
-          PAYMENT_PRIVATE_KEY: Joi.string().allow('').optional(),
-          PAYMENT_INTEGRITY_SECRET: Joi.string().allow('').optional(),
+          DATABASE_URL: isProduction ? databaseUrl.required() : databaseUrl.default('postgres://postgres:postgres@localhost:5433/checkout_store'),
+          PAYMENT_API_BASE_URL: requiredInProduction(Joi.string().uri()),
+          PAYMENT_PUBLIC_KEY: requiredInProduction(Joi.string()),
+          PAYMENT_PRIVATE_KEY: requiredInProduction(Joi.string()),
+          PAYMENT_INTEGRITY_SECRET: requiredInProduction(Joi.string()),
+          FRONTEND_ORIGIN: requiredInProduction(Joi.string()),
+          ORIGIN_SECRET: requiredInProduction(Joi.string().min(32)),
         }).validate(config, {
           abortEarly: false,
           allowUnknown: true,
