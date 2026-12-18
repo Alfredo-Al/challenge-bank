@@ -17,7 +17,7 @@ The template sets `CPUCredits: standard` so the instance never buys extra CPU cr
 
 ## Prerequisites
 - AWS CLI v2 configured for the **personal** Free-plan account (`aws sts get-caller-identity` shows it). Use a region your account allows; this deployment runs in `us-east-2` (`export AWS_REGION=us-east-2`), CloudFront is global.
-- The Session Manager plugin for the AWS CLI (only for step 4).
+- The Session Manager plugin for the AWS CLI (only for step 2).
 - The branch you deploy is pushed to the public GitHub repository (the instance clones it).
 
 ## 1. Create the stack
@@ -25,7 +25,7 @@ The template sets `CPUCredits: standard` so the instance never buys extra CPU cr
 PREFIX_LIST=$(aws ec2 describe-managed-prefix-lists \
   --filters Name=prefix-list-name,Values=com.amazonaws.global.cloudfront.origin-facing \
   --query 'PrefixLists[0].PrefixListId' --output text)
-ORIGIN_SECRET=$(openssl rand -hex 24)   # keep it: it also goes into the server .env (step 4)
+ORIGIN_SECRET=$(openssl rand -hex 24)   # keep it: it also goes into the server .env (step 2)
 
 aws cloudformation deploy \
   --stack-name checkout-store \

@@ -116,17 +116,17 @@ Tests use Jest (required by the challenge). Both packages measure **all source f
 
 | Package | Tests | Statements | Branches | Functions | Lines |
 |---|---|---|---|---|---|
-| Backend | 102 | 99.32% | 90.23% | 100% | 100% |
-| Frontend | 50 | 100% | 94.87% | 100% | 100% |
+| Backend | 106 | 100% | 92.57% | 100% | 100% |
+| Frontend | 83 | 99.63% | 93.93% | 100% | 100% |
 
 - **Backend:** unit tests with in-memory fakes for every service (sales, payments settlement and polling, inventory expiry, products, customers, deliveries), the payment-provider adapter (mocked `fetch`: approved, declined, pending, provider errors), the controllers (including `Result` to HTTP mapping), the DTO validation and the HTTP exception filter. Excluded from the measurement: `main.ts`, `*.module.ts` and `database/**` (entities, migrations, data source, seed). They hold no logic; the e2e suite and the deployed app exercise them.
-- **Frontend:** React Testing Library tests for each screen of the flow, run against the real routes and Redux store with only the network mocked. They cover:
+- **Frontend:** React Testing Library tests for each screen of the flow, run against the whole app and a real Redux store (resumed at any checkout step) with only the network mocked. They cover:
   - product, quantity and gallery;
-  - card/delivery form: formatting, VISA/Mastercard detection, Luhn, expiry, CVV and terms validation, and that the card number and CVV never reach `localStorage`;
-  - summary totals and payment;
-  - final status: approved, declined, polling while pending, recovery after refresh.
+  - card/delivery form: formatting, VISA/Mastercard detection, Luhn, expiry, CVV and terms validation, Escape/backdrop closing, and that the card number, CVV and payment tokens never reach the saved checkout;
+  - summary totals, payment, re-entering the card after a refresh and a reservation that expired meanwhile;
+  - final status: approved, declined, cancelled, expired, and bounded polling with backoff while pending.
 
-  Card validators, the Redux slice and the card tokenizer have their own unit tests. Only `main.tsx` (DOM mount) is excluded.
+  The checkout slice (step machine and thunks), its persistence, the card validators and the card tokenizer have their own unit tests. Only `main.tsx` (DOM mount) is excluded.
 
 ## Cloud deployment
 
@@ -141,4 +141,32 @@ Deployed URLs:
 - Swagger (public): https://d3dx8hccq8m778.cloudfront.net/api/docs
 - Security headers: Mozilla Observatory grade **A+** (125/100, 12/12 tests passed). See the [report](https://developer.mozilla.org/en-US/observatory/analyze?host=d3dx8hccq8m778.cloudfront.net).
 
-Step-by-step instructions: [infra/README.md](infra/README.md).
+### How to deploy
+
+Production is deployed by hand with the AWS CLI; there is no CI/CD pipeline. The pieces are:
+
+| Piece | Defined in | What it does |
+|---|---|---|
+| Infrastructure | [infra/template.yaml](infra/template.yaml) | CloudFormation: S3, CloudFront, EC2, security group, IAM role, usage budget |
+| API + PostgreSQL | [docker-compose.prod.yml](docker-compose.prod.yml), [backend/Dockerfile](backend/Dockerfile) | Containers on the EC2 host. On start, the entrypoint runs the migrations and the idempotent seed, then the API |
+| API release | [scripts/deploy-backend.sh](scripts/deploy-backend.sh) | Through SSM: checks out the branch on the instance (`git fetch` + `git checkout -B`), `docker compose up -d --build`, waits for `/health` |
+| Frontend release | [scripts/deploy-frontend.sh](scripts/deploy-frontend.sh) | Builds the SPA, syncs it to S3 (hashed assets cached forever, `index.html` always revalidated) and invalidates CloudFront |
+
+**Prerequisites:** AWS CLI v2 configured for the target account and region (`export AWS_REGION=us-east-2`), the Session Manager plugin, and the branch to deploy pushed to the public GitHub repository (the instance clones it).
+
+**First deployment** (full commands in [infra/README.md](infra/README.md)):
+
+1. **Create the stack.** `aws cloudformation deploy` with `infra/template.yaml`. Parameters: the CloudFront prefix list id, a random `OriginSecret` (≥ 32 chars), the repository URL and branch, the sandbox API origin (allowed in the CSP) and, optionally, an alert e-mail. CloudFront takes 5–10 minutes. The stack outputs the app URL, bucket, distribution id and instance id.
+2. **Create the server `.env`.** Open an SSM session on the instance and write `/opt/app/backend/.env` with `POSTGRES_PASSWORD`, the sandbox `PAYMENT_*` variables, `FRONTEND_ORIGIN` (the CloudFront URL) and `ORIGIN_SECRET` (same value as the stack parameter). Secrets live only on the server; they never go through git. The API refuses to start if one is missing.
+3. **Deploy the API.** `BRANCH=master ./scripts/deploy-backend.sh`. The first build takes several minutes on a t3.micro.
+4. **Deploy the frontend.** Export `VITE_PAYMENT_API_BASE_URL` and `VITE_PAYMENT_PUBLIC_KEY` (public sandbox key only, never the private one) and run `./scripts/deploy-frontend.sh`.
+5. **Verify.** `curl $APP/api/v1/products` returns the seeded product, `$APP` carries the security headers, and port 80 of the instance is unreachable directly (see the checks in [infra/README.md](infra/README.md#verify)).
+
+**Later releases:**
+
+- Backend change: push the branch, then `BRANCH=<branch> ./scripts/deploy-backend.sh`.
+- Frontend change: `./scripts/deploy-frontend.sh` (same exported variables).
+- Infrastructure change: rerun step 1 with the same parameters.
+- Database schema change: add a TypeORM migration; it runs automatically when the API container starts.
+
+**Caveats:** do not stop the EC2 instance, because its public DNS (the CloudFront origin) changes on stop/start and step 1 must be rerun. The API runs as a single instance with a single database on the same host, which is enough for this challenge but has no redundancy. To tear everything down, empty the bucket and delete the stack (command in [infra/README.md](infra/README.md#update--tear-down)).
