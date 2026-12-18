@@ -7,9 +7,10 @@ import type { CardInput } from "../services/payment-provider";
 const tokenizeCard = jest.fn<(input: CardInput) => Promise<string>>();
 jest.unstable_mockModule("../services/payment-provider", () => ({ tokenizeCard }));
 const { api } = await import("../services/api");
-const { bottle, renderApp, response, saleSummary } = await import("../test-utils");
+const { atDetails, bottle, customer, renderApp, response, saleSummary } = await import("../test-utils");
+const { MESSAGES } = await import("../features/checkout/checkoutSlice");
+const { saveCheckout, STORAGE_KEY } = await import("../features/checkout/persistence");
 
-const selection = { productId: bottle.id, quantity: 2 };
 const acceptance = { acceptanceToken: "acc", personalDataAuthToken: "pda" };
 
 let postSpy: jest.SpiedFunction<typeof api.post>;
@@ -17,17 +18,21 @@ let postSpy: jest.SpiedFunction<typeof api.post>;
 beforeEach(() => {
   localStorage.clear();
   tokenizeCard.mockReset().mockResolvedValue("tok_test");
-  jest.spyOn(api, "get").mockImplementation((async (url: string) => response(url === "/products" ? [bottle] : acceptance)) as typeof api.get);
+  jest.spyOn(api, "get").mockImplementation((async (url: string) => response(url === "/products" ? [bottle] : url === "/payments/acceptance" ? acceptance : { status: "PENDING" })) as typeof api.get);
   postSpy = jest.spyOn(api, "post").mockImplementation((async (url: string) => response(url === "/customers" ? { id: "cust-1" } : saleSummary)) as typeof api.post);
 });
 afterEach(() => jest.restoreAllMocks());
 
+async function fillDetails(user: UserEvent) {
+  await user.type(screen.getByLabelText("Nombre"), customer.name);
+  await user.type(screen.getByLabelText("Email"), customer.email);
+  await user.type(screen.getByLabelText("Teléfono"), customer.phone);
+  await user.type(screen.getByLabelText("Dirección"), customer.address);
+  await user.type(screen.getByLabelText("Ciudad"), customer.city);
+}
+
 async function fillForm(user: UserEvent, card: Partial<{ number: string; expiry: string; cvv: string }> = {}) {
-  await user.type(screen.getByLabelText("Nombre"), "Ana Perez");
-  await user.type(screen.getByLabelText("Email"), "ana@example.com");
-  await user.type(screen.getByLabelText("Teléfono"), "3001234567");
-  await user.type(screen.getByLabelText("Dirección"), "Calle 1 # 2-3");
-  await user.type(screen.getByLabelText("Ciudad"), "Bogota");
+  await fillDetails(user);
   await user.type(screen.getByLabelText(/Número de tarjeta/), card.number ?? "4242424242424242");
   await user.type(screen.getByLabelText("Vencimiento"), card.expiry ?? "1230");
   await user.type(screen.getByLabelText("CVV"), card.cvv ?? "123");
@@ -38,31 +43,44 @@ async function fillForm(user: UserEvent, card: Partial<{ number: string; expiry:
 const submitForm = () => fireEvent.submit(screen.getByRole("button", { name: "Revisar compra" }));
 
 describe("CheckoutPage", () => {
-  it("creates the customer and the pending sale, then shows the summary", async () => {
-    const { user } = renderApp("/checkout", selection);
+  it("tokenizes the card, creates the pending sale and shows the summary", async () => {
+    const { user } = renderApp(atDetails);
     await fillForm(user);
     await user.click(screen.getByRole("button", { name: "Revisar compra" }));
 
     expect(await screen.findByRole("dialog", { name: "Resumen de compra" })).toBeInTheDocument();
-    expect(screen.getByText("194.800 COP")).toBeInTheDocument();
+    expect(screen.getByText("Tarjeta Visa •••• 4242")).toBeInTheDocument();
     expect(tokenizeCard).toHaveBeenCalledWith({ number: "4242424242424242", expMonth: "12", expYear: "30", cvc: "123", cardHolder: "Ana Perez" });
-    expect(postSpy).toHaveBeenCalledWith("/customers", { name: "Ana Perez", email: "ana@example.com", phone: "3001234567" });
-    expect(postSpy).toHaveBeenCalledWith("/sales", expect.objectContaining({ customerId: "cust-1", productId: bottle.id, quantity: 2, address: "Calle 1 # 2-3", city: "Bogota", idempotencyKey: expect.any(String) }));
+    expect(postSpy).toHaveBeenCalledWith("/sales", expect.objectContaining({ productId: bottle.id, quantity: 2, idempotencyKey: "key-1", city: "Bogota" }));
   });
 
-  it("never stores the card number or the CVV in the browser", async () => {
-    const { user } = renderApp("/checkout", selection);
+  it("never lets the card number or the CVV reach the saved checkout", async () => {
+    const { user, store } = renderApp(atDetails);
     await fillForm(user, { cvv: "987" });
     await user.click(screen.getByRole("button", { name: "Revisar compra" }));
     await screen.findByRole("dialog", { name: "Resumen de compra" });
 
-    const stored = Object.keys(localStorage).map((key) => localStorage.getItem(key)).join("|");
-    expect(stored).not.toContain("4242");
+    saveCheckout(store.getState().checkout);
+    const stored = localStorage.getItem(STORAGE_KEY) ?? "";
+    expect(stored).toContain('"last4":"4242"');
+    expect(stored).not.toContain("4242424242424242");
     expect(stored).not.toContain("987");
   });
 
+  it("saves the delivery details as they are typed, so a refresh keeps them", async () => {
+    const { user, store } = renderApp(atDetails);
+    await fillDetails(user);
+    expect(store.getState().checkout.details).toEqual(customer);
+  });
+
+  it("fills the form with the delivery details already saved, but never the card", () => {
+    renderApp({ ...atDetails, details: customer });
+    expect(screen.getByLabelText("Ciudad")).toHaveValue("Bogota");
+    expect(screen.getByLabelText(/Número de tarjeta/)).toHaveValue("");
+  });
+
   it("formats the card number and expiry as the user types and shows the card brand", async () => {
-    const { user } = renderApp("/checkout", selection);
+    const { user } = renderApp(atDetails);
     const cardNumber = screen.getByLabelText(/Número de tarjeta/);
 
     await user.type(cardNumber, "4242424242424242");
@@ -85,7 +103,7 @@ describe("CheckoutPage", () => {
     ["an expired card", { expiry: "0120" }, "La fecha de vencimiento no es válida."],
     ["a short CVV", { cvv: "12" }, "El CVV no es válido."],
   ])("rejects %s without calling the provider", async (_case, card, message) => {
-    const { user } = renderApp("/checkout", selection);
+    const { user } = renderApp(atDetails);
     await fillForm(user, card);
     submitForm();
 
@@ -94,7 +112,7 @@ describe("CheckoutPage", () => {
   });
 
   it("requires accepting the terms and the personal data policy", async () => {
-    const { user } = renderApp("/checkout", selection);
+    const { user } = renderApp(atDetails);
     await fillForm(user);
     await user.click(screen.getByRole("checkbox", { name: /Autorizo el/ }));
     submitForm();
@@ -103,32 +121,28 @@ describe("CheckoutPage", () => {
     expect(tokenizeCard).not.toHaveBeenCalled();
   });
 
-  it("shows an error and lets the user retry when the purchase cannot be created", async () => {
+  it("explains when the provider rejects the card and lets the user retry", async () => {
     tokenizeCard.mockRejectedValue(new Error("provider down"));
-    const { user } = renderApp("/checkout", selection);
+    const { user } = renderApp(atDetails);
     await fillForm(user);
     await user.click(screen.getByRole("button", { name: "Revisar compra" }));
 
-    expect(await screen.findByText("No pudimos crear la compra. Intenta nuevamente.")).toBeInTheDocument();
+    expect(await screen.findByText(/No pudimos validar la tarjeta/)).toBeInTheDocument();
+    expect(postSpy).not.toHaveBeenCalled();
     expect(screen.getByRole("button", { name: "Revisar compra" })).toBeEnabled();
   });
 
-  it("restores the product selection after a page refresh", async () => {
-    localStorage.setItem("checkout-selection", JSON.stringify(selection));
-    renderApp("/checkout");
-    expect(screen.getByRole("dialog", { name: "Datos de compra" })).toBeInTheDocument();
-  });
+  it("explains when the purchase cannot be created", async () => {
+    postSpy.mockRejectedValue(new Error("network"));
+    const { user } = renderApp(atDetails);
+    await fillForm(user);
+    await user.click(screen.getByRole("button", { name: "Revisar compra" }));
 
-  it("sends the user back to the product when there is no selection", async () => {
-    const { user } = renderApp("/checkout");
-    expect(screen.getByText(/Tu selección expiró/)).toBeInTheDocument();
-
-    await user.click(screen.getByRole("button", { name: "Volver al producto" }));
-    expect(await screen.findByRole("heading", { name: "Botella térmica" })).toBeInTheDocument();
+    expect(await screen.findByText(MESSAGES.createFailed)).toBeInTheDocument();
   });
 
   it("shows the terms and the personal data policy in a dialog", async () => {
-    const { user } = renderApp("/checkout", selection);
+    const { user } = renderApp(atDetails);
 
     await user.click(screen.getByRole("button", { name: "términos y condiciones" }));
     const terms = screen.getByRole("dialog", { name: "Términos y condiciones" });
@@ -141,8 +155,21 @@ describe("CheckoutPage", () => {
     expect(screen.queryByRole("dialog", { name: "Tratamiento de datos personales" })).not.toBeInTheDocument();
   });
 
+  it("closes the policy dialog first with Escape, then the form", async () => {
+    const { user, store } = renderApp(atDetails);
+    await user.click(screen.getByRole("button", { name: "términos y condiciones" }));
+
+    await user.keyboard("{Escape}");
+    expect(screen.queryByRole("dialog", { name: "Términos y condiciones" })).not.toBeInTheDocument();
+    expect(screen.getByRole("dialog", { name: "Datos de compra" })).toBeInTheDocument();
+
+    await user.keyboard("{Escape}");
+    expect(screen.queryByRole("dialog", { name: "Datos de compra" })).not.toBeInTheDocument();
+    expect(store.getState().checkout.step).toBeNull();
+  });
+
   it("closes the policy dialog when clicking outside it, keeping the form", async () => {
-    const { user } = renderApp("/checkout", selection);
+    const { user } = renderApp(atDetails);
     await user.click(screen.getByRole("button", { name: "términos y condiciones" }));
     const backdrop = screen.getByRole("dialog", { name: "Términos y condiciones" }).parentElement;
 
@@ -152,18 +179,19 @@ describe("CheckoutPage", () => {
   });
 
   it("closes the form when clicking outside it", async () => {
-    const { user } = renderApp("/checkout", selection);
+    const { user } = renderApp(atDetails);
     const backdrop = screen.getByRole("dialog", { name: "Datos de compra" }).parentElement;
 
     if (backdrop) await user.click(backdrop);
+    expect(screen.queryByRole("dialog", { name: "Datos de compra" })).not.toBeInTheDocument();
     expect(await screen.findByRole("heading", { name: "Botella térmica" })).toBeInTheDocument();
   });
 
-  it("closes the form and returns to the product", async () => {
-    const { user } = renderApp("/checkout", selection);
+  it("closes the form with its close button", async () => {
+    const { user } = renderApp(atDetails);
     const form = screen.getByRole("dialog", { name: "Datos de compra" });
 
     await user.click(within(form).getAllByRole("button", { name: "Cerrar" })[0]);
-    expect(await screen.findByRole("heading", { name: "Botella térmica" })).toBeInTheDocument();
+    expect(screen.queryByRole("dialog", { name: "Datos de compra" })).not.toBeInTheDocument();
   });
 });

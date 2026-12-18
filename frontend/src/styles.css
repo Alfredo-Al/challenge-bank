@@ -214,6 +214,20 @@ h1 {
 .total {
   font-size: 19px;
 }
+.summary-note {
+  margin: 0;
+  font-size: 14px;
+  color: #647084;
+}
+.notice {
+  margin: 0;
+  padding: 12px 14px;
+  border-radius: 10px;
+  background: #fff7e6;
+  color: #7a4b00;
+  font-size: 14px;
+  line-height: 1.45;
+}
 .state {
   text-align: center;
   padding: 80px 20px;

@@ -1,17 +1,15 @@
-import { Link, Outlet } from "react-router-dom";
+import type { ReactNode } from "react";
 
-export function Layout() {
+export function Layout({ children }: { children: ReactNode }) {
   return (
     <>
       <header className="topbar">
-        <Link to="/" className="brand">
+        <a href="/" className="brand">
           Daily Goods
-        </Link>
+        </a>
         <span>Compra simple y segura</span>
       </header>
-      <main className="page">
-        <Outlet />
-      </main>
+      <main className="page">{children}</main>
     </>
   );
 }

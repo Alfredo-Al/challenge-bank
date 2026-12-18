@@ -1,25 +1,15 @@
 import { useEffect, useState } from "react";
-import { useDispatch, useSelector } from "react-redux";
-import { useNavigate } from "react-router-dom";
-import type { AppDispatch, RootState } from "../store";
+import { checkoutStarted } from "../features/checkout/checkoutSlice";
 import { fetchProducts } from "../features/products/productsSlice";
+import { useAppDispatch, useAppSelector } from "../hooks";
+import { formatCop } from "./format";
 import productImage from "../assets/products/thermal-bottle.png";
 import productDetailImage from "../assets/products/thermal-bottle-detail.png";
 import productLifestyleImage from "../assets/products/thermal-bottle-lifestyle.png";
 
-const money = (value: number) =>
-  new Intl.NumberFormat("es-CO", {
-    style: "currency",
-    currency: "COP",
-    maximumFractionDigits: 0,
-  }).format(value);
-
 export function ProductPage() {
-  const dispatch = useDispatch<AppDispatch>();
-  const navigate = useNavigate();
-  const { items, loading, error } = useSelector(
-    (state: RootState) => state.products,
-  );
+  const dispatch = useAppDispatch();
+  const { items, loading, error } = useAppSelector((state) => state.products);
   const [quantity, setQuantity] = useState(1);
   const [imageIndex, setImageIndex] = useState(0);
   const productImages = [productImage, productDetailImage, productLifestyleImage];
@@ -47,7 +37,7 @@ export function ProductPage() {
         <p className="eyebrow">Producto destacado</p>
         <h1>{product.name}</h1>
         <p className="description">{product.description}</p>
-        <strong className="price">{money(product.priceCop)}</strong>
+        <strong className="price">{formatCop(product.priceCop)}</strong>
         <p className="stock">{product.stockAvailable} unidades disponibles</p>
         <label htmlFor="quantity">Cantidad</label>
         <div className="quantity">
@@ -71,11 +61,7 @@ export function ProductPage() {
         </div>
         <button
           className="primary"
-          onClick={() => {
-            const selection = { productId: product.id, quantity };
-            localStorage.setItem("checkout-selection", JSON.stringify(selection));
-            navigate("/checkout", { state: selection });
-          }}
+          onClick={() => dispatch(checkoutStarted({ productId: product.id, quantity }))}
         >
           Pay with credit card
         </button>
