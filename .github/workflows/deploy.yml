@@ -1,0 +1,70 @@
+# Production release: every push (merge) to `production` runs both test suites and, if they pass,
+# deploys the API (EC2 through SSM, migrations run on container start) and then the SPA (S3 + CloudFront).
+# AWS access uses short-lived OIDC credentials for the stack's DeployRole; no keys are stored in GitHub.
+name: Deploy production
+
+on:
+  push:
+    branches: [production]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# One release at a time; a newer push waits instead of interrupting a release halfway.
+concurrency:
+  group: production-deploy
+  cancel-in-progress: false
+
+env:
+  AWS_REGION: ${{ vars.AWS_REGION }}
+  STACK: checkout-store
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        package: [backend, frontend]
+    defaults:
+      run:
+        working-directory: ${{ matrix.package }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: ${{ matrix.package }}/package-lock.json
+      - run: npm ci
+      - run: npm run test:cov
+
+  deploy:
+    needs: test
+    if: github.ref == 'refs/heads/production'
+    runs-on: ubuntu-latest
+    # No `environment:` here: it would change the OIDC subject the DeployRole trusts (the branch ref).
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - uses: aws-actions/configure-aws-credentials@v5
+        with:
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+      # API first: the new SPA may call endpoints the old API does not have yet.
+      - name: Deploy API
+        run: ./scripts/deploy-backend.sh
+        env:
+          BRANCH: production
+      - name: Deploy SPA
+        run: ./scripts/deploy-frontend.sh
+        env:
+          VITE_PAYMENT_API_BASE_URL: ${{ vars.VITE_PAYMENT_API_BASE_URL }}
+          VITE_PAYMENT_PUBLIC_KEY: ${{ vars.VITE_PAYMENT_PUBLIC_KEY }}

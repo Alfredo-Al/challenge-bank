@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
 # Pull the branch on the EC2 host and rebuild/restart the API + PostgreSQL stack, through SSM
 # (no SSH port open). The server's backend/.env must exist first (see infra/README.md).
-# Optional env: STACK (default checkout-store), BRANCH (default master), AWS_PROFILE.
+# Optional env: STACK (default checkout-store), BRANCH (default production), AWS_PROFILE.
 set -euo pipefail
 
 STACK="${STACK:-checkout-store}"
-BRANCH="${BRANCH:-master}"
+BRANCH="${BRANCH:-production}"
 [[ "$BRANCH" =~ ^[A-Za-z0-9._/-]+$ ]] || { echo "Invalid branch name: $BRANCH" >&2; exit 1; }
 
 INSTANCE_ID="$(aws cloudformation describe-stacks --stack-name "$STACK" \
