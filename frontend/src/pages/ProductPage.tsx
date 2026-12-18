@@ -3,16 +3,25 @@ import { checkoutStarted } from "../features/checkout/checkoutSlice";
 import { fetchProducts } from "../features/products/productsSlice";
 import { useAppDispatch, useAppSelector } from "../hooks";
 import { formatCop } from "./format";
-import productImage from "../assets/products/thermal-bottle.png";
-import productDetailImage from "../assets/products/thermal-bottle-detail.png";
-import productLifestyleImage from "../assets/products/thermal-bottle-lifestyle.png";
+import bottle from "../assets/products/thermal-bottle.webp";
+import bottleThumb from "../assets/products/thermal-bottle-thumb.webp";
+import bottleDetail from "../assets/products/thermal-bottle-detail.webp";
+import bottleDetailThumb from "../assets/products/thermal-bottle-detail-thumb.webp";
+import bottleLifestyle from "../assets/products/thermal-bottle-lifestyle.webp";
+import bottleLifestyleThumb from "../assets/products/thermal-bottle-lifestyle-thumb.webp";
+
+/** WebP under 60 KB each; the gallery dots load 128×192 thumbnails, never the full image. */
+const productImages = [
+  { full: bottle, thumb: bottleThumb },
+  { full: bottleDetail, thumb: bottleDetailThumb },
+  { full: bottleLifestyle, thumb: bottleLifestyleThumb },
+];
 
 export function ProductPage() {
   const dispatch = useAppDispatch();
   const { items, loading, error } = useAppSelector((state) => state.products);
   const [quantity, setQuantity] = useState(1);
   const [imageIndex, setImageIndex] = useState(0);
-  const productImages = [productImage, productDetailImage, productLifestyleImage];
   useEffect(() => {
     void dispatch(fetchProducts());
   }, [dispatch]);
@@ -26,14 +35,15 @@ export function ProductPage() {
     <section className="storefront">
       <div className="product-gallery">
         <div className="product-image">
-          <img src={productImages[imageIndex]} alt={`${product.name}, vista ${imageIndex + 1}`} width={1024} height={1536} />
+          {/* The visible photo is the largest paint: loaded eagerly with high priority; its width/height reserve the space. */}
+          <img src={productImages[imageIndex].full} alt={`${product.name}, vista ${imageIndex + 1}`} width={1024} height={1536} fetchPriority="high" decoding="async" />
           <button className="gallery-arrow gallery-prev" type="button" aria-label="Imagen anterior" onClick={() => setImageIndex((index) => (index - 1 + productImages.length) % productImages.length)}>‹</button>
           <button className="gallery-arrow gallery-next" type="button" aria-label="Siguiente imagen" onClick={() => setImageIndex((index) => (index + 1) % productImages.length)}>›</button>
         </div>
         <div className="gallery-dots" aria-label="Vistas del producto">
           {productImages.map((image, index) => (
-            <button key={image} type="button" className={index === imageIndex ? "gallery-dot active" : "gallery-dot"} aria-label={`Ver imagen ${index + 1}`} aria-current={index === imageIndex} onClick={() => setImageIndex(index)}>
-              <img src={image} alt="" width={64} height={80} loading="lazy" />
+            <button key={image.full} type="button" className={index === imageIndex ? "gallery-dot active" : "gallery-dot"} aria-label={`Ver imagen ${index + 1}`} aria-current={index === imageIndex} onClick={() => setImageIndex(index)}>
+              <img src={image.thumb} alt="" width={64} height={96} loading="lazy" decoding="async" />
             </button>
           ))}
         </div>
