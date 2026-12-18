@@ -22,8 +22,11 @@ Parameters:
     Description: Branch cloned on first boot. Releases check out the deployed branch themselves.
   GitHubRepo:
     Type: String
-    Description: owner/name of the GitHub repository whose Actions workflow deploys (pushes to DeployBranch only).
-    AllowedPattern: "[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+"
+    Description: >
+      Repository whose Actions workflow deploys (pushes to DeployBranch only), written as GitHub puts it in the OIDC
+      subject: owner@ownerId/name@repoId (ids from https://api.github.com/repos/OWNER/NAME). The immutable ids stop a
+      renamed or recreated repository with the same name from deploying.
+    AllowedPattern: "[A-Za-z0-9_.-]+@[0-9]+/[A-Za-z0-9_.-]+@[0-9]+"
   DeployBranch:
     Type: String
     Default: production

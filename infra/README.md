@@ -35,10 +35,12 @@ aws cloudformation deploy \
     CloudFrontPrefixListId="$PREFIX_LIST" \
     OriginSecret="$ORIGIN_SECRET" \
     RepoUrl=https://github.com/<user>/<repo>.git \
-    GitHubRepo=<user>/<repo> \
+    GitHubRepo=<user>@<owner-id>/<repo>@<repo-id> \
     PaymentApiOrigin=https://<sandbox-api-host> \
     AlertEmail=<your-email>
 ```
+`GitHubRepo` must match the subject of GitHub's OIDC token, which includes the immutable owner and repository ids:
+`curl -s https://api.github.com/repos/<user>/<repo> | jq -r '"\(.owner.login)@\(.owner.id)/\(.name)@\(.id)"'`.
 CloudFront takes 5–10 minutes. Confirm the budget e-mail subscription if you passed `AlertEmail`.
 
 ```bash
