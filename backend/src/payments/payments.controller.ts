@@ -5,7 +5,7 @@ import { PaymentsService } from './payments.service.js';
 
 const HTTP_ERRORS: Record<PaymentError, () => HttpException> = {
   PENDING_PAYMENT_NOT_FOUND: () => new NotFoundException('Pending payment not found'),
-  RESERVATION_NOT_ACTIVE: () => new ConflictException('Sale reservation is not active'),
+  RESERVATION_NOT_ACTIVE: () => new ConflictException('The stock reservation expired; start the purchase again'),
   GATEWAY_UNAVAILABLE: () => new BadGatewayException('Payment provider is unavailable, please try again'),
 };
 

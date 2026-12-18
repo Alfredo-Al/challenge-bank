@@ -2,18 +2,17 @@ export type PaymentOutcome = 'APPROVED' | 'DECLINED' | 'PENDING' | 'ERROR';
 
 export interface PaymentRequest {
   amountCop: number;
-  idempotencyKey: string;
-  outcome?: PaymentOutcome;
-  customerEmail?: string;
-  providerCardToken?: string;
-  acceptanceToken?: string;
-  personalDataAuthToken?: string;
+  /** Unique per payment; the provider rejects a second transaction with the same reference. */
+  reference: string;
+  customerEmail: string;
+  providerCardToken: string;
+  acceptanceToken: string;
+  personalDataAuthToken: string;
 }
 
 export interface PaymentResult {
   status: PaymentOutcome;
-  provider: string;
-  providerReference: string | null;
+  providerReference: string;
   failureReason: string | null;
 }
 

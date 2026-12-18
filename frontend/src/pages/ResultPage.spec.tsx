@@ -1,14 +1,21 @@
 import { jest } from "@jest/globals";
 import { act, screen } from "@testing-library/react";
 import { api } from "../services/api";
-import { bottle, renderApp, response, saleSummary } from "../test-utils";
+import { atResult, bottle, money, renderApp, response, saleSummary } from "../test-utils";
+import { checkDelay, MAX_CHECKS } from "./ResultPage";
 
+let statuses: string[];
 let getSpy: jest.SpiedFunction<typeof api.get>;
-const statusOf = (status: string) => response({ saleId: saleSummary.saleId, status });
+const statusCalls = () => getSpy.mock.calls.filter(([url]) => url !== "/products").length;
 
 beforeEach(() => {
-  localStorage.clear();
-  getSpy = jest.spyOn(api, "get").mockImplementation((async (url: string) => (url === "/products" ? response([bottle]) : statusOf("APPROVED"))) as typeof api.get);
+  statuses = [];
+  getSpy = jest.spyOn(api, "get").mockImplementation((async (url: string) => {
+    if (url === "/products") return response([bottle]);
+    const status = statuses.shift();
+    if (!status) throw new Error("network");
+    return response({ status });
+  }) as typeof api.get);
 });
 afterEach(() => {
   jest.useRealTimers();
@@ -16,70 +23,60 @@ afterEach(() => {
 });
 
 describe("ResultPage", () => {
-  it("shows the approved receipt with the purchase details", async () => {
-    renderApp("/result", { sale: saleSummary });
+  it("shows the approved receipt with the purchase details", () => {
+    renderApp(atResult("APPROVED"));
 
-    expect(await screen.findByText("Pago aprobado")).toBeInTheDocument();
-    expect(screen.getByText("Tu compra fue procesada correctamente.")).toBeInTheDocument();
-    expect(screen.getByText("194.800 COP")).toBeInTheDocument();
-    expect(screen.getByText("Botella térmica")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Pago aprobado" })).toBeInTheDocument();
+    expect(screen.getByText(money("194.800"))).toBeInTheDocument();
+    expect(screen.getByText("Visa •••• 4242")).toBeInTheDocument();
     expect(screen.getByText(saleSummary.saleId)).toBeInTheDocument();
-    expect(getSpy).toHaveBeenCalledWith(`/sales/${saleSummary.saleId}/status`);
+    expect(statusCalls()).toBe(0);
   });
 
-  it("shows a declined payment", async () => {
-    getSpy.mockResolvedValue(statusOf("DECLINED"));
-    renderApp("/result", { sale: saleSummary });
-
-    expect(await screen.findByText("Pago rechazado")).toBeInTheDocument();
-    expect(screen.getByText("No fue posible completar el pago.")).toBeInTheDocument();
+  it.each([
+    ["DECLINED", "Pago rechazado"],
+    ["CANCELLED", "Pago no completado"],
+    ["EXPIRED", "Reserva vencida"],
+  ] as const)("explains a %s sale", (status, title) => {
+    renderApp(atResult(status));
+    expect(screen.getByRole("heading", { name: title })).toBeInTheDocument();
   });
 
-  it("keeps checking while the payment is pending", async () => {
+  it("keeps checking a pending payment until the provider decides", async () => {
+    statuses = ["PENDING", "APPROVED"];
+    renderApp(atResult("PENDING"));
+
+    expect(screen.getByRole("heading", { name: "Pago pendiente" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Pago aprobado" }, { timeout: 4000 })).toBeInTheDocument();
+    expect(statusCalls()).toBe(2);
+  });
+
+  it("stops after a bounded number of checks and lets the customer ask again", async () => {
     jest.useFakeTimers();
-    getSpy.mockResolvedValueOnce(statusOf("PENDING")).mockResolvedValue(statusOf("APPROVED"));
-    renderApp("/result", { sale: saleSummary });
+    const { store } = renderApp(atResult("PENDING"));
 
-    await act(async () => {
-      await jest.advanceTimersByTimeAsync(0);
-    });
-    expect(screen.getByText("Pago pendiente")).toBeInTheDocument();
+    // One step per check: React applies each answer when act() returns, which schedules the next check.
+    for (let check = 0; check <= MAX_CHECKS; check += 1) await act(() => jest.advanceTimersByTimeAsync(checkDelay(MAX_CHECKS)));
+    expect(statusCalls()).toBe(MAX_CHECKS);
+    expect(store.getState().checkout.status).toBe("PENDING");
 
-    await act(async () => {
-      await jest.advanceTimersByTimeAsync(5000);
-    });
-    expect(screen.getByText("Pago aprobado")).toBeInTheDocument();
+    statuses = ["APPROVED"];
+    act(() => screen.getByRole("button", { name: /Consultar de nuevo/ }).click());
+    await act(() => jest.advanceTimersByTimeAsync(0));
+    expect(screen.getByRole("heading", { name: "Pago aprobado" })).toBeInTheDocument();
   });
 
-  it("recovers the purchase status after a page refresh", async () => {
-    localStorage.setItem("checkout-progress", JSON.stringify({ saleId: saleSummary.saleId }));
-    renderApp("/result");
+  it("goes back to the product page, which loads the refreshed stock", async () => {
+    const { user, store } = renderApp(atResult("APPROVED"));
+    await user.click(screen.getByRole("button", { name: "Volver al producto" }));
 
-    expect(await screen.findByText("Pago aprobado")).toBeInTheDocument();
-    expect(getSpy).toHaveBeenCalledWith(`/sales/${saleSummary.saleId}/status`);
+    expect(await screen.findByRole("heading", { name: "Botella térmica" })).toBeInTheDocument();
+    expect(store.getState().checkout.step).toBeNull();
   });
+});
 
-  it("does not query anything when there is no purchase to check", () => {
-    renderApp("/result");
-    expect(screen.getByText("Pago pendiente")).toBeInTheDocument();
-    expect(getSpy).not.toHaveBeenCalled();
-  });
-
-  it("keeps the last known status when the status request fails", async () => {
-    getSpy.mockRejectedValue(new Error("network"));
-    renderApp("/result", { sale: saleSummary });
-    await act(async () => {
-      await Promise.resolve();
-    });
-    expect(screen.getByText("Pago pendiente")).toBeInTheDocument();
-  });
-
-  it("goes back to the product page with the refreshed stock", async () => {
-    const { user } = renderApp("/result", { sale: saleSummary });
-    await screen.findByText("Pago aprobado");
-
-    await user.click(screen.getByRole("link", { name: "Volver al producto" }));
-    expect(await screen.findByText("10 unidades disponibles")).toBeInTheDocument();
-    expect(getSpy).toHaveBeenCalledWith("/products");
+describe("checkDelay", () => {
+  it("checks at once, then backs off exponentially up to 15 seconds", () => {
+    expect([0, 1, 2, 3, 4, 10].map(checkDelay)).toEqual([0, 2000, 4000, 8000, 15000, 15000]);
   });
 });

@@ -1,67 +1,72 @@
 import { jest } from "@jest/globals";
 import { screen } from "@testing-library/react";
+import { MESSAGES } from "../features/checkout/checkoutSlice";
 import { api } from "../services/api";
-import { renderApp, response, saleSummary } from "../test-utils";
+import { atSummary, bottle, money, renderApp, response, saleSummary } from "../test-utils";
 
-const summaryState = {
-  sale: saleSummary,
-  providerCardToken: "tok_test",
-  acceptanceToken: "acc",
-  personalDataAuthToken: "pda",
-  customerEmail: "ana@example.com",
-};
-
-let postSpy: jest.SpiedFunction<typeof api.post>;
+let saleStatus = "PENDING";
+let getSpy: jest.SpiedFunction<typeof api.get>;
 
 beforeEach(() => {
-  localStorage.clear();
-  postSpy = jest.spyOn(api, "post").mockResolvedValue(response({ saleStatus: "PENDING" }));
-  jest.spyOn(api, "get").mockResolvedValue(response({ status: "APPROVED" }));
+  saleStatus = "PENDING";
+  getSpy = jest.spyOn(api, "get").mockImplementation((async (url: string) => response(url === "/products" ? [bottle] : { status: saleStatus })) as typeof api.get);
 });
 afterEach(() => jest.restoreAllMocks());
 
 describe("SummaryPage", () => {
-  it("shows the product amount, the base fee, the delivery fee and the total", () => {
-    renderApp("/summary", summaryState);
+  it("shows the product amount, the base fee, the delivery fee, the total and the masked card", () => {
+    renderApp(atSummary);
 
     expect(screen.getByRole("dialog", { name: "Resumen de compra" })).toBeInTheDocument();
-    for (const amount of ["89.900 COP", "179.800 COP", "5.000 COP", "10.000 COP", "194.800 COP"]) {
-      expect(screen.getByText(amount)).toBeInTheDocument();
-    }
+    expect(screen.getByText(money("179.800"))).toBeInTheDocument();
+    expect(screen.getByText(money("5.000"))).toBeInTheDocument();
+    expect(screen.getByText(money("10.000"))).toBeInTheDocument();
+    expect(screen.getByText(money("194.800"))).toBeInTheDocument();
+    expect(screen.getByText("Tarjeta Visa •••• 4242")).toBeInTheDocument();
+    expect(screen.getByText(/Reservamos tus unidades hasta las/)).toBeInTheDocument();
   });
 
-  it("remembers only the sale id so the result can be recovered after a refresh", () => {
-    renderApp("/summary", summaryState);
+  it("pays and shows the final status", async () => {
+    const post = jest.spyOn(api, "post").mockResolvedValue(response({ saleStatus: "APPROVED" }));
+    const { user } = renderApp(atSummary);
 
-    expect(JSON.parse(localStorage.getItem("checkout-progress") ?? "null")).toEqual({ saleId: saleSummary.saleId });
-    expect(Object.keys(localStorage).map((key) => localStorage.getItem(key)).join("|")).not.toContain("tok_test");
-  });
-
-  it("pays with the card token and shows the final status", async () => {
-    const { user } = renderApp("/summary", summaryState);
     await user.click(screen.getByRole("button", { name: "Confirmar compra" }));
 
-    expect(await screen.findByText("Pago aprobado")).toBeInTheDocument();
-    expect(postSpy).toHaveBeenCalledWith("/payments/process", {
-      saleId: saleSummary.saleId,
-      providerCardToken: "tok_test",
-      acceptanceToken: "acc",
-      personalDataAuthToken: "pda",
-      customerEmail: "ana@example.com",
-    });
+    expect(await screen.findByRole("heading", { name: "Pago aprobado" })).toBeInTheDocument();
+    expect(post).toHaveBeenCalledTimes(1);
   });
 
-  it("shows an error and lets the user retry when the payment cannot be processed", async () => {
-    postSpy.mockRejectedValue(new Error("502"));
-    const { user } = renderApp("/summary", summaryState);
+  it("keeps the summary with a retryable error when the payment cannot be processed", async () => {
+    jest.spyOn(api, "post").mockRejectedValue(new Error("network"));
+    const { user } = renderApp(atSummary);
+
     await user.click(screen.getByRole("button", { name: "Confirmar compra" }));
 
-    expect(await screen.findByText("No pudimos procesar la transacción.")).toBeInTheDocument();
+    expect(await screen.findByText(MESSAGES.paymentFailed)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Confirmar compra" })).toBeEnabled();
   });
 
-  it("explains that there is nothing to pay when there is no active purchase", () => {
-    renderApp("/summary");
-    expect(screen.getByText("No hay una compra activa.")).toBeInTheDocument();
+  it("after a refresh, asks for the card again because it is never stored", async () => {
+    const { user, store } = renderApp({ ...atSummary, payment: null });
+
+    expect(screen.queryByRole("button", { name: "Confirmar compra" })).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Ingresar tarjeta" }));
+
+    expect(screen.getByRole("dialog", { name: "Datos de compra" })).toBeInTheDocument();
+    expect(store.getState().checkout.sale).toEqual(saleSummary);
+  });
+
+  it("lets the customer go back and edit the form", async () => {
+    const { user } = renderApp(atSummary);
+    await user.click(screen.getByRole("button", { name: "Editar datos" }));
+    expect(screen.getByRole("dialog", { name: "Datos de compra" })).toBeInTheDocument();
+  });
+
+  it("checks the sale on open and shows the result if it expired meanwhile", async () => {
+    saleStatus = "EXPIRED";
+    renderApp(atSummary);
+
+    expect(await screen.findByRole("heading", { name: "Reserva vencida" })).toBeInTheDocument();
+    expect(getSpy).toHaveBeenCalledWith(`/sales/${saleSummary.saleId}/status`);
   });
 });

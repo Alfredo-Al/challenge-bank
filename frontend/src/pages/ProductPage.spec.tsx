@@ -13,7 +13,7 @@ afterEach(() => jest.restoreAllMocks());
 
 describe("ProductPage", () => {
   it("shows the product with its price and available stock", async () => {
-    renderApp("/");
+    renderApp();
 
     expect(screen.getByText("Cargando producto…")).toBeInTheDocument();
     expect(await screen.findByRole("heading", { name: "Botella térmica" })).toBeInTheDocument();
@@ -25,7 +25,7 @@ describe("ProductPage", () => {
 
   it("keeps the quantity between 1 and the available stock", async () => {
     getSpy.mockResolvedValue(response([{ ...bottle, stockAvailable: 2 }]));
-    const { user } = renderApp("/");
+    const { user } = renderApp();
     const quantity = await screen.findByRole("status");
 
     await user.click(screen.getByRole("button", { name: "Disminuir cantidad" }));
@@ -35,7 +35,7 @@ describe("ProductPage", () => {
   });
 
   it("browses the product gallery with the arrows and the dots", async () => {
-    const { user } = renderApp("/");
+    const { user } = renderApp();
     expect(await screen.findByAltText("Botella térmica, vista 1")).toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: "Siguiente imagen" }));
@@ -47,24 +47,24 @@ describe("ProductPage", () => {
     expect(screen.getByAltText("Botella térmica, vista 1")).toBeInTheDocument();
   });
 
-  it("opens the card and delivery form and remembers the selection for a page refresh", async () => {
-    const { user } = renderApp("/");
+  it("starts the checkout for the selected quantity in the card and delivery form", async () => {
+    const { user, store } = renderApp();
     await user.click(await screen.findByRole("button", { name: "Aumentar cantidad" }));
     await user.click(screen.getByRole("button", { name: "Pay with credit card" }));
 
     expect(screen.getByRole("dialog", { name: "Datos de compra" })).toBeInTheDocument();
-    expect(JSON.parse(localStorage.getItem("checkout-selection") ?? "null")).toEqual({ productId: bottle.id, quantity: 2 });
+    expect(store.getState().checkout).toMatchObject({ step: "details", selection: { productId: bottle.id, quantity: 2 } });
   });
 
   it("tells the user when the product cannot be loaded", async () => {
     getSpy.mockRejectedValue(new Error("network"));
-    renderApp("/");
+    renderApp();
     expect(await screen.findByText("No pudimos cargar el producto.")).toBeInTheDocument();
   });
 
   it("tells the user when there are no products", async () => {
     getSpy.mockResolvedValue(response([]));
-    renderApp("/");
+    renderApp();
     expect(await screen.findByText("No hay productos disponibles.")).toBeInTheDocument();
   });
 });

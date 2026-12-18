@@ -4,11 +4,8 @@ import type { PaymentGateway, PaymentRequest, PaymentResult } from '../applicati
 @Injectable()
 export class ExternalPaymentAdapter implements PaymentGateway {
   async process(request: PaymentRequest): Promise<PaymentResult> {
-    if (!request.providerCardToken || !request.acceptanceToken || !request.personalDataAuthToken || !request.customerEmail) {
-      throw new BadGatewayException('Payment provider data is incomplete');
-    }
     const baseUrl = process.env.PAYMENT_API_BASE_URL!;
-    const reference = request.idempotencyKey;
+    const { reference } = request;
     const signature = await this.sign(`${reference}${request.amountCop * 100}COP${process.env.PAYMENT_INTEGRITY_SECRET!}`);
     const response = await fetch(`${baseUrl}/transactions`, {
       method: 'POST',
@@ -31,7 +28,7 @@ export class ExternalPaymentAdapter implements PaymentGateway {
       throw new BadGatewayException(providerMessage ? `Payment provider rejected the transaction: ${providerMessage}` : 'Payment provider transaction could not be created');
     }
     const status = body.data.status === 'APPROVED' || body.data.status === 'DECLINED' || body.data.status === 'ERROR' ? body.data.status : 'PENDING';
-    return { status, provider: 'EXTERNAL', providerReference: body.data.id, failureReason: status === 'DECLINED' || status === 'ERROR' ? body.data.status_message ?? 'Payment provider transaction failed' : null };
+    return { status, providerReference: body.data.id, failureReason: status === 'DECLINED' || status === 'ERROR' ? body.data.status_message ?? 'Payment provider transaction failed' : null };
   }
 
   async getStatus(providerReference: string): Promise<PaymentResult> {
@@ -41,7 +38,7 @@ export class ExternalPaymentAdapter implements PaymentGateway {
     const body = (await response.json()) as { data?: { id?: string; status?: string; status_message?: string } };
     if (!response.ok || !body.data?.id) throw new BadGatewayException('Payment provider transaction status could not be retrieved');
     const status = body.data.status === 'APPROVED' || body.data.status === 'DECLINED' || body.data.status === 'ERROR' ? body.data.status : 'PENDING';
-    return { status, provider: 'EXTERNAL', providerReference: body.data.id, failureReason: status === 'DECLINED' || status === 'ERROR' ? body.data.status_message ?? 'Payment provider transaction failed' : null };
+    return { status, providerReference: body.data.id, failureReason: status === 'DECLINED' || status === 'ERROR' ? body.data.status_message ?? 'Payment provider transaction failed' : null };
   }
 
   async getAcceptance() {

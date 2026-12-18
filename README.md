@@ -71,14 +71,24 @@ Interactive Swagger documentation is available at `http://localhost:3001/api/doc
 
 Main endpoints:
 
-- `GET /api/v1/products` and `GET /api/v1/products/:id`: product and stock.
-- `POST /api/v1/customers`: create or update a customer by email.
-- `POST /api/v1/sales`: reserve stock and create a pending sale/payment.
-- `GET /api/v1/sales/:id/status`: safe checkout/payment status.
-- `GET /api/v1/payments/acceptance`: retrieve provider acceptance tokens through the backend.
-- `POST /api/v1/payments/process`: process the pending payment.
-- `POST /api/v1/deliveries`: delivery resource endpoint.
-- `GET /health`: health check.
+| Method | Path | Purpose | Main responses |
+|---|---|---|---|
+| GET | `/api/v1/products`, `/api/v1/products/:id` | Product, price and available stock | 200, 404 |
+| POST | `/api/v1/customers` | Create or update a customer by email | 201, 400 |
+| POST | `/api/v1/sales` | Reserve stock and open a PENDING sale with server-side totals. Idempotent: repeating the key returns the same sale | 201, 400, 404, 409 (no stock / key reused for another purchase) |
+| GET | `/api/v1/sales/:id/status` | Sale, payment and reservation status (used to recover after a refresh) | 200, 404 |
+| GET | `/api/v1/payments/acceptance` | Provider acceptance tokens | 200, 502 |
+| POST | `/api/v1/payments/process` | Charge the sale with the card token | 201, 400, 404, 409 (reservation expired), 502 |
+| GET | `/api/v1/deliveries/:saleId` | Delivery data and status (READY once paid) | 200, 404 |
+| GET | `/api/v1/health` | Health check | 200 |
+
+### Payment consistency
+
+- **One charge per sale.** Before calling the provider, the payment is marked as sent under a row lock. A double click or a retry returns the current status without a second charge. The provider reference is the payment's unique key, which the provider accepts only once.
+- **Never charge expired stock.** A payment is refused (409) once its 15-minute reservation is over. The expiry job only releases reservations whose payment was never sent. A sent payment keeps its stock until the provider's result arrives, either in the response or through the 30-second status polling.
+- **Stock moves atomically** with the result in one DB transaction: approved confirms it and readies the delivery; declined or error returns it.
+- **Trusted data only.** The amount comes from the sale and the customer email from the database, never from the client.
+- **Known limit.** If the provider accepts a charge but its response is lost (network timeout), the payment returns to "not sent" and a retry is rejected by the provider as a duplicate reference. Reconciling it would need a lookup by reference or the provider's webhook, which this project does not implement.
 
 ## Five-step checkout
 

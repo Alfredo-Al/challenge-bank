@@ -1,27 +1,24 @@
-import { BrowserRouter, Route, Routes } from "react-router-dom";
 import { Layout } from "./components/Layout";
+import { useAppSelector } from "./hooks";
 import { CheckoutPage } from "./pages/CheckoutPage";
 import { ProductPage } from "./pages/ProductPage";
 import { ResultPage } from "./pages/ResultPage";
 import { SummaryPage } from "./pages/SummaryPage";
 
-export function AppRoutes() {
-  return (
-    <Routes>
-      <Route element={<Layout />}>
-        <Route path="/" element={<ProductPage />} />
-        <Route path="/checkout" element={<CheckoutPage />} />
-        <Route path="/summary" element={<SummaryPage />} />
-        <Route path="/result" element={<ResultPage />} />
-      </Route>
-    </Routes>
-  );
-}
-
+/** Product page → card/delivery modal → summary backdrop → final status → product page, driven by the checkout step. */
 export function App() {
+  const step = useAppSelector((state) => state.checkout.step);
   return (
-    <BrowserRouter>
-      <AppRoutes />
-    </BrowserRouter>
+    <Layout>
+      {step === "result" ? (
+        <ResultPage />
+      ) : (
+        <>
+          <ProductPage />
+          {step === "details" && <CheckoutPage />}
+          {step === "summary" && <SummaryPage />}
+        </>
+      )}
+    </Layout>
   );
 }

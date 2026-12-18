@@ -1,5 +1,7 @@
 import {
+  CARD_ERRORS,
   cardBrand,
+  cardError,
   formatCardNumber,
   formatExpiry,
   isValidExpiry,
@@ -34,5 +36,22 @@ describe("checkout card validation", () => {
   it("accepts the current expiry month and future dates", () => {
     expect(isValidExpiry("12/26", new Date("2026-12-01T12:00:00Z"))).toBe(true);
     expect(isValidExpiry("01/27", new Date("2026-12-01T12:00:00Z"))).toBe(true);
+  });
+});
+
+describe("cardError", () => {
+  const now = new Date("2026-12-01T12:00:00Z");
+  const visa = { number: "4242 4242 4242 4242", expiry: "12/30", cvc: "123" };
+
+  it("accepts a valid card", () => expect(cardError(visa, now)).toBeNull());
+
+  it.each([
+    ["number", { number: "4242 4242 4242 4241" }, CARD_ERRORS.number],
+    ["expiry", { expiry: "11/26" }, CARD_ERRORS.expiry],
+    ["Visa CVC of 4 digits", { cvc: "1234" }, CARD_ERRORS.cvc],
+  ])("reports the first problem: %s", (_case, change, message) => expect(cardError({ ...visa, ...change }, now)).toBe(message));
+
+  it("accepts a 4-digit CVC only for brands other than Visa and Mastercard", () => {
+    expect(cardError({ number: "3782 822463 10005", expiry: "12/30", cvc: "1234" }, now)).toBeNull();
   });
 });
