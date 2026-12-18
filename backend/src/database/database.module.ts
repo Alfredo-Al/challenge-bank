@@ -7,7 +7,7 @@ import { BusinessParameter, Customer, Delivery, InventoryReservation, PaymentTra
     TypeOrmModule.forRootAsync({
       useFactory: () => ({
         type: 'postgres' as const,
-        url: process.env.DATABASE_URL ?? 'postgres://postgres:postgres@localhost:5432/wompi_challenge',
+        url: process.env.DATABASE_URL ?? 'postgres://postgres:postgres@localhost:5433/checkout_store',
         entities: [BusinessParameter, Customer, Delivery, InventoryReservation, PaymentTransaction, Product, Sale, SaleItem],
         synchronize: false,
         autoLoadEntities: true,
