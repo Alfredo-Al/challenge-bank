@@ -102,12 +102,21 @@ npm run test:cov
 npm run build
 ```
 
-Tests use Jest as required by the challenge. The current unit-test coverage is:
+Tests use Jest (required by the challenge). Both packages measure **all source files**. Each one fails the run below **80% on statements, branches, functions or lines** (`coverageThreshold`).
 
-- Backend: 100% statements, 100% lines, 100% functions and 80% branches for the documented unit-test scope.
-- Frontend: 92.1% statements, 90.9% lines, 80% functions and 94.44% branches for validation and Redux product-state logic.
+| Package | Tests | Statements | Branches | Functions | Lines |
+|---|---|---|---|---|---|
+| Backend | 102 | 99.32% | 90.23% | 100% | 100% |
+| Frontend | 50 | 100% | 94.87% | 100% | 100% |
 
-The coverage scope excludes framework composition, ORM entity declarations, database migrations and external-provider network adapters. Those boundaries are covered through build checks and end-to-end/integration verification rather than pretending they are unit-tested.
+- **Backend:** unit tests with in-memory fakes for every service (sales, payments settlement and polling, inventory expiry, products, customers, deliveries), the payment-provider adapter (mocked `fetch`: approved, declined, pending, provider errors), the controllers (including `Result` to HTTP mapping), the DTO validation and the HTTP exception filter. Excluded from the measurement: `main.ts`, `*.module.ts` and `database/**` (entities, migrations, data source, seed). They hold no logic; the e2e suite and the deployed app exercise them.
+- **Frontend:** React Testing Library tests for each screen of the flow, run against the real routes and Redux store with only the network mocked. They cover:
+  - product, quantity and gallery;
+  - card/delivery form: formatting, VISA/Mastercard detection, Luhn, expiry, CVV and terms validation, and that the card number and CVV never reach `localStorage`;
+  - summary totals and payment;
+  - final status: approved, declined, polling while pending, recovery after refresh.
+
+  Card validators, the Redux slice and the card tokenizer have their own unit tests. Only `main.tsx` (DOM mount) is excluded.
 
 ## Cloud deployment
 
