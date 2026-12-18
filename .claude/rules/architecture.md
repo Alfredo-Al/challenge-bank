@@ -25,9 +25,13 @@ backend/src/
 - The payment flow (validate → create PENDING → charge → resolve → update stock) returns a
   `Result<T, E>` with typed domain errors (`OutOfStock`, `PaymentDeclined`,
   `GatewayUnavailable`, …); the first `Err` short-circuits.
-- Keep the helper tiny (`ok`, `err`, `map`, `flatMap`) in `common/result.ts`, unit-tested.
-  No FP library, no wrapping trivial reads in `Result`.
-- One place maps domain errors to HTTP codes (400/404/409/422/502).
+- Keep the helper tiny (`ok`, `err`) in `common/result.ts`; compose with early returns
+  (`if (!r.ok) return r`). Add `map`/`flatMap` only if a real chain needs them. No FP library,
+  no wrapping trivial reads in `Result`.
+- Errors are a string union per feature (e.g. `payments/payment.errors.ts`); the controller maps
+  them to HTTP with an exhaustive `Record<Error, () => HttpException>`.
+- Expected failures → `Err`. Broken invariants (data corruption) → throw, so the DB transaction
+  rolls back and the global filter answers 500.
 
 ## Domain model (minimum)
 - `Product` (id, name, description, price in cents, stock, image).
