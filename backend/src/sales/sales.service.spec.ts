@@ -41,6 +41,7 @@ const ALL_PARAMETERS = [
 
 interface Options {
   existingSale?: Sale | null;
+  existingItem?: Partial<SaleItem>;
   customer?: Customer | null;
   product?: Partial<Product> | null;
   parameters?: BusinessParameter[];
@@ -57,6 +58,7 @@ function setup(options: Options = {}) {
   };
   const saved: unknown[] = [];
   const manager = {
+    findOneOrFail: jest.fn(async () => Object.assign(new SaleItem(), { productId: PRODUCT_ID, productName: 'Thermal bottle', unitPriceCop: '89900', quantity: 2, subtotalCop: '179800', ...options.existingItem })),
     findOne: jest.fn(async (entity: unknown) => {
       if (entity === Sale) return options.existingSale ?? null;
       if (entity === Customer) return customer;
@@ -99,7 +101,7 @@ describe('SalesService.create', () => {
     expect(savedOf(SaleItem)[0]).toMatchObject({ saleId: SALE_ID, productId: PRODUCT_ID, quantity: 2, subtotalCop: '179800' });
     expect(savedOf(Delivery)[0]).toMatchObject({ saleId: SALE_ID, city: 'Bogota', additionalInformation: null });
     expect(savedOf(InventoryReservation)[0]).toMatchObject({ saleId: SALE_ID, quantity: 2, status: ReservationStatus.ACTIVE });
-    expect(savedOf(PaymentTransaction)[0]).toMatchObject({ saleId: SALE_ID, status: PaymentStatus.PENDING, amountCop: '194800', idempotencyKey: 'checkout-1:payment' });
+    expect(savedOf(PaymentTransaction)[0]).toMatchObject({ saleId: SALE_ID, provider: 'EXTERNAL', status: PaymentStatus.PENDING, amountCop: '194800', idempotencyKey: 'checkout-1:payment' });
   });
 
   it('sets the reservation to expire after the configured minutes', async () => {
@@ -119,13 +121,25 @@ describe('SalesService.create', () => {
     expect(savedOf(Delivery)[0]).toMatchObject({ additionalInformation: 'Ring twice' });
   });
 
-  it('returns the existing sale for a repeated idempotency key without reserving stock again', async () => {
-    const existingSale = Object.assign(new Sale(), { id: SALE_ID, idempotencyKey: 'checkout-1' });
-    const { service, manager, product } = setup({ existingSale });
+  const existingSale = () =>
+    Object.assign(new Sale(), { id: SALE_ID, customerId: CUSTOMER_ID, status: SaleStatus.PENDING, idempotencyKey: 'checkout-1', baseFeeCop: '5000', deliveryFeeCop: '10000', totalCop: '194800' });
 
-    await expect(service.create(input)).resolves.toBe(existingSale);
+  it('returns the same summary for a repeated idempotency key without reserving stock again', async () => {
+    const { service, manager, product } = setup({ existingSale: existingSale() });
+
+    await expect(service.create(input)).resolves.toMatchObject({ saleId: SALE_ID, status: SaleStatus.PENDING, quantity: 2, subtotalCop: 179800, totalCop: 194800 });
     expect(manager.save).not.toHaveBeenCalled();
     expect(product).toMatchObject({ stockAvailable: 10, stockReserved: 0 });
+  });
+
+  it.each([
+    ['another customer', { ...input, customerId: '00000000-0000-4000-8000-000000000009' }, {}],
+    ['another quantity', { ...input, quantity: 3 }, {}],
+    ['another product', input, { productId: '00000000-0000-4000-8000-000000000009' }],
+  ])('fails with 409 when the idempotency key is reused for %s', async (_case, request, existingItem) => {
+    const { service, manager } = setup({ existingSale: existingSale(), existingItem });
+    await expect(service.create(request)).rejects.toBeInstanceOf(ConflictException);
+    expect(manager.save).not.toHaveBeenCalled();
   });
 
   it('fails with 404 when the customer does not exist', async () => {

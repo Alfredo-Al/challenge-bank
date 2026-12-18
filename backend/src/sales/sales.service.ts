@@ -6,18 +6,52 @@ import { InventoryReservation } from '../database/entities/inventory-reservation
 import { Product } from '../database/entities/product.entity.js';
 import { SaleItem } from '../database/entities/sale-item.entity.js';
 import { Sale } from '../database/entities/sale.entity.js';
-import { PaymentStatus, SaleStatus, ReservationStatus } from '../database/entities/enums.js';
+import { PaymentProvider, PaymentStatus, SaleStatus, ReservationStatus } from '../database/entities/enums.js';
 import { PaymentTransaction } from '../database/entities/payment-transaction.entity.js';
 import { CreateSaleDto } from './dto/create-sale.dto.js';
+
+export interface SaleSummary {
+  saleId: string;
+  status: SaleStatus;
+  productName: string;
+  unitPriceCop: number;
+  quantity: number;
+  subtotalCop: number;
+  baseFeeCop: number;
+  deliveryFeeCop: number;
+  totalCop: number;
+  reservationExpiresAt: Date;
+}
+
+function toSummary(sale: Sale, item: SaleItem): SaleSummary {
+  return {
+    saleId: sale.id,
+    status: sale.status,
+    productName: item.productName,
+    unitPriceCop: Number(item.unitPriceCop),
+    quantity: item.quantity,
+    subtotalCop: Number(item.subtotalCop),
+    baseFeeCop: Number(sale.baseFeeCop),
+    deliveryFeeCop: Number(sale.deliveryFeeCop),
+    totalCop: Number(sale.totalCop),
+    reservationExpiresAt: sale.reservationExpiresAt,
+  };
+}
 
 @Injectable()
 export class SalesService {
   constructor(private readonly dataSource: DataSource) {}
 
-  async create(input: CreateSaleDto) {
+  /** Reserves the stock and opens a PENDING sale. Replaying the same idempotency key returns the same sale. */
+  async create(input: CreateSaleDto): Promise<SaleSummary> {
     return this.dataSource.transaction(async (manager) => {
       const existing = await manager.findOne(Sale, { where: { idempotencyKey: input.idempotencyKey } });
-      if (existing) return existing;
+      if (existing) {
+        const item = await manager.findOneOrFail(SaleItem, { where: { saleId: existing.id } });
+        const samePurchase = existing.customerId === input.customerId && item.productId === input.productId && item.quantity === input.quantity;
+        if (!samePurchase) throw new ConflictException('This checkout already belongs to a different purchase');
+        return toSummary(existing, item);
+      }
 
       const customer = await manager.findOne(Customer, { where: { id: input.customerId } });
       if (!customer) throw new NotFoundException('Customer not found');
@@ -57,7 +91,7 @@ export class SalesService {
         reservationExpiresAt,
       }));
 
-      await manager.save(SaleItem, manager.create(SaleItem, {
+      const item = await manager.save(SaleItem, manager.create(SaleItem, {
         saleId: sale.id,
         productId: product.id,
         productName: product.name,
@@ -84,7 +118,7 @@ export class SalesService {
       }));
       await manager.save(PaymentTransaction, manager.create(PaymentTransaction, {
         saleId: sale.id,
-        provider: 'MOCK',
+        provider: PaymentProvider.EXTERNAL,
         providerReference: null,
         status: PaymentStatus.PENDING,
         amountCop: String(totalCop),
@@ -92,18 +126,7 @@ export class SalesService {
         failureReason: null,
       }));
 
-      return {
-        saleId: sale.id,
-        status: sale.status,
-        productName: product.name,
-        unitPriceCop: Number(product.priceCop),
-        quantity: input.quantity,
-        subtotalCop,
-        baseFeeCop,
-        deliveryFeeCop,
-        totalCop,
-        reservationExpiresAt,
-      };
+      return toSummary(sale, item);
     });
   }
 

@@ -1,27 +1,22 @@
-import { IsIn, IsOptional, IsString, IsUUID } from 'class-validator';
-import type { PaymentOutcome } from '../application/payment-gateway.port.js';
+import { IsNotEmpty, IsString, IsUUID, MaxLength } from 'class-validator';
 
+/** Only provider tokens reach the API: the card itself is tokenized in the browser. */
 export class ProcessPaymentDto {
   @IsUUID()
   saleId!: string;
 
-  @IsOptional()
-  @IsIn(['APPROVED', 'DECLINED', 'PENDING', 'ERROR'])
-  outcome?: PaymentOutcome;
-
-  @IsOptional()
   @IsString()
-  providerCardToken?: string;
+  @IsNotEmpty()
+  @MaxLength(200)
+  providerCardToken!: string;
 
-  @IsOptional()
   @IsString()
-  acceptanceToken?: string;
+  @IsNotEmpty()
+  @MaxLength(2000)
+  acceptanceToken!: string;
 
-  @IsOptional()
   @IsString()
-  personalDataAuthToken?: string;
-
-  @IsOptional()
-  @IsString()
-  customerEmail?: string;
+  @IsNotEmpty()
+  @MaxLength(2000)
+  personalDataAuthToken!: string;
 }

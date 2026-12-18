@@ -14,7 +14,7 @@ const ENV = {
 
 const request: PaymentRequest = {
   amountCop: 104900,
-  idempotencyKey: 'checkout-1:payment',
+  reference: 'checkout-1:payment',
   providerCardToken: 'tok_test',
   acceptanceToken: 'acceptance',
   personalDataAuthToken: 'personal-data',
@@ -41,7 +41,7 @@ describe('ExternalPaymentAdapter.process', () => {
   it('creates the card transaction in cents with the integrity signature and the private key', async () => {
     fetchMock.mockResolvedValue(json({ data: { id: 'prov-1', status: 'APPROVED' } }));
 
-    await expect(adapter.process(request)).resolves.toEqual({ status: 'APPROVED', provider: 'EXTERNAL', providerReference: 'prov-1', failureReason: null });
+    await expect(adapter.process(request)).resolves.toEqual({ status: 'APPROVED', providerReference: 'prov-1', failureReason: null });
 
     const [url, init] = fetchMock.mock.calls[0];
     expect(url).toBe(`${BASE_URL}/transactions`);
@@ -76,11 +76,6 @@ describe('ExternalPaymentAdapter.process', () => {
     await expect(adapter.process(request)).resolves.toMatchObject({ failureReason: 'Payment provider transaction failed' });
   });
 
-  it('rejects without calling the provider when the card token or acceptance data is missing', async () => {
-    await expect(adapter.process({ ...request, providerCardToken: undefined })).rejects.toBeInstanceOf(BadGatewayException);
-    expect(fetchMock).not.toHaveBeenCalled();
-  });
-
   it.each([
     ['the error reason', { error: { reason: 'Invalid token' } }, 'Payment provider rejected the transaction: Invalid token'],
     ['the error messages', { error: { messages: ['a', 'b'] } }, 'Payment provider rejected the transaction: a, b'],
@@ -95,7 +90,7 @@ describe('ExternalPaymentAdapter.getStatus', () => {
   it('reads the transaction by its provider id', async () => {
     fetchMock.mockResolvedValue(json({ data: { id: 'prov/1', status: 'DECLINED', status_message: 'Rejected' } }));
 
-    await expect(adapter.getStatus('prov/1')).resolves.toEqual({ status: 'DECLINED', provider: 'EXTERNAL', providerReference: 'prov/1', failureReason: 'Rejected' });
+    await expect(adapter.getStatus('prov/1')).resolves.toEqual({ status: 'DECLINED', providerReference: 'prov/1', failureReason: 'Rejected' });
     expect(fetchMock.mock.calls[0][0]).toBe(`${BASE_URL}/transactions/prov%2F1`);
   });
 

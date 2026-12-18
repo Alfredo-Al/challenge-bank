@@ -13,6 +13,10 @@ export enum PaymentStatus {
   ERROR = 'ERROR',
 }
 
+export enum PaymentProvider {
+  EXTERNAL = 'EXTERNAL',
+}
+
 export enum ReservationStatus {
   ACTIVE = 'ACTIVE',
   CONFIRMED = 'CONFIRMED',

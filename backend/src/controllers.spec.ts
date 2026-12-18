@@ -30,11 +30,10 @@ describe('thin HTTP layer', () => {
     expect(service.create).toHaveBeenCalledWith(input);
   });
 
-  it('DeliveriesController creates deliveries through the service', async () => {
-    const service = { create: jest.fn(async () => 'delivery') };
-    const input = { saleId: ID, recipientName: 'Ana', recipientPhone: '300', address: 'Calle 1', city: 'Bogota' };
-    await expect(new DeliveriesController(service as unknown as DeliveriesService).create(input)).resolves.toBe('delivery');
-    expect(service.create).toHaveBeenCalledWith(input);
+  it('DeliveriesController reads the delivery of a sale through the service', async () => {
+    const service = { findBySale: jest.fn(async () => 'delivery') };
+    await expect(new DeliveriesController(service as unknown as DeliveriesService).findBySale(ID)).resolves.toBe('delivery');
+    expect(service.findBySale).toHaveBeenCalledWith(ID);
   });
 
   it('SalesController creates sales and reads their status through the service', async () => {

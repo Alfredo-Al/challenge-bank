@@ -1,7 +1,9 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { Cron } from '@nestjs/schedule';
-import { DataSource } from 'typeorm';
-import { InventoryReservation, Product, ReservationStatus, Sale, SaleStatus } from '../database/entities/index.js';
+import { DataSource, IsNull, LessThanOrEqual } from 'typeorm';
+import { InventoryReservation, PaymentStatus, PaymentTransaction, Product, ReservationStatus, Sale, SaleStatus } from '../database/entities/index.js';
+
+export const RESERVATION_EXPIRED_REASON = 'Reservation expired before the payment was sent';
 
 @Injectable()
 export class InventoryExpirationService {
@@ -11,21 +13,32 @@ export class InventoryExpirationService {
 
   @Cron('0 * * * * *')
   async expireReservations(): Promise<void> {
-    const expired = await this.dataSource.getRepository(InventoryReservation).find({ where: { status: ReservationStatus.ACTIVE } });
-    for (const reservation of expired) {
-      if (reservation.expiresAt > new Date()) continue;
-      await this.release(reservation.id);
-    }
+    const expired = await this.dataSource.getRepository(InventoryReservation).find({
+      select: { id: true },
+      where: { status: ReservationStatus.ACTIVE, expiresAt: LessThanOrEqual(new Date()) },
+    });
+    for (const { id } of expired) await this.release(id);
   }
 
+  /** Returns the reserved units to stock, unless the payment already went to the provider. */
   async release(reservationId: string): Promise<boolean> {
     return this.dataSource.transaction(async (manager) => {
+      const candidate = await manager.findOne(InventoryReservation, { where: { id: reservationId } });
+      if (!candidate || candidate.status !== ReservationStatus.ACTIVE) return false;
+
+      // Lock the payment first, as payment processing does, so the two never deadlock. Only a payment that was
+      // never sent is closed; a sent one keeps its reservation until the provider result settles it.
+      const closed = await manager.update(
+        PaymentTransaction,
+        { saleId: candidate.saleId, status: PaymentStatus.PENDING, submittedAt: IsNull() },
+        { status: PaymentStatus.ERROR, failureReason: RESERVATION_EXPIRED_REASON },
+      );
+      if (!closed.affected) return false;
+
       const reservation = await manager.findOne(InventoryReservation, { where: { id: reservationId }, lock: { mode: 'pessimistic_write' } });
-      if (!reservation || reservation.status !== ReservationStatus.ACTIVE) return false;
-      const product = await manager.findOne(Product, { where: { id: reservation.productId }, lock: { mode: 'pessimistic_write' } });
-      if (!product) return false;
-      const canReleaseStock = product.stockReserved >= reservation.quantity;
-      if (canReleaseStock) {
+      const product = reservation && (await manager.findOne(Product, { where: { id: reservation.productId }, lock: { mode: 'pessimistic_write' } }));
+      if (!reservation || !product) throw new Error(`Reservation ${reservationId} lost its product while expiring`);
+      if (product.stockReserved >= reservation.quantity) {
         product.stockAvailable += reservation.quantity;
         product.stockReserved -= reservation.quantity;
         await manager.save(product);
