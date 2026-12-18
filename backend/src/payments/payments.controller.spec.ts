@@ -26,3 +26,11 @@ describe('PaymentsController.process', () => {
     await expect(controllerReturning(err(error)).process({ saleId: SALE_ID })).rejects.toBeInstanceOf(exception);
   });
 });
+
+describe('PaymentsController.acceptance', () => {
+  it('returns the provider acceptance tokens from the service', async () => {
+    const tokens = { acceptanceToken: 'acc', personalDataAuthToken: 'pda' };
+    const service = { getAcceptance: jest.fn(async () => tokens) } as unknown as PaymentsService;
+    await expect(new PaymentsController(service).acceptance()).resolves.toEqual(tokens);
+  });
+});
