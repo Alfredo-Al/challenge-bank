@@ -118,7 +118,8 @@ The app runs on AWS (Free plan), defined as code in [infra/template.yaml](infra/
 
 Deployed URLs:
 
-- App: _pending first deploy_
-- Swagger: _pending first deploy_
+- App: https://d3dx8hccq8m778.cloudfront.net
+- Swagger (public): https://d3dx8hccq8m778.cloudfront.net/api/docs
+- Security headers: Mozilla Observatory grade **A+** (125/100, 12/12 tests passed). See the [report](https://developer.mozilla.org/en-US/observatory/analyze?host=d3dx8hccq8m778.cloudfront.net).
 
 Step-by-step instructions: [infra/README.md](infra/README.md).
