@@ -2,10 +2,12 @@ module.exports = {
   preset: 'ts-jest/presets/js-with-ts-esm',
   testEnvironment: 'jsdom',
   setupFiles: ['<rootDir>/jest.setup.cjs'],
+  setupFilesAfterEnv: ['@testing-library/jest-dom'],
   extensionsToTreatAsEsm: ['.ts', '.tsx'],
-  moduleNameMapper: { '^(\\.{1,2}/.*)\\.js$': '$1', '\\.(svg)$': '<rootDir>/svgMock.cjs' },
-  transform: { '^.+\\.tsx?$': ['ts-jest', { useESM: true, tsconfig: 'tsconfig.jest.json' }] },
+  moduleNameMapper: { '^(\\.{1,2}/.*)\\.js$': '$1' },
+  transform: { '\\.(svg|png|webp|jpe?g)$': '<rootDir>/fileTransform.cjs', '^.+\\.tsx?$': ['ts-jest', { useESM: true, tsconfig: 'tsconfig.jest.json' }] },
   testMatch: ['<rootDir>/src/**/*.spec.ts', '<rootDir>/src/**/*.spec.tsx'],
-  collectCoverageFrom: ['src/pages/checkout-validation.ts', 'src/features/products/productsSlice.ts'],
-  coverageThreshold: { global: { lines: 80, functions: 80, statements: 80, branches: 70 } },
+  // main.tsx only mounts <App /> into the DOM; everything else is measured.
+  collectCoverageFrom: ['src/**/*.{ts,tsx}', '!src/**/*.spec.{ts,tsx}', '!src/**/*.d.ts', '!src/main.tsx', '!src/test-utils.tsx'],
+  coverageThreshold: { global: { lines: 80, functions: 80, statements: 80, branches: 80 } },
 };
